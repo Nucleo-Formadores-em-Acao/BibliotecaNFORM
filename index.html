@@ -4,9 +4,63 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Catálogo da Biblioteca</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Catálogo da Biblioteca</h1>
-  <p>Nosso site já está no ar pelo GitHub Pages!</p>
+  <header class="topo">
+    <div class="container">
+      <h1>📚 Catálogo da Biblioteca</h1>
+      <p>Consulte os exemplares do nosso acervo e verifique a disponibilidade em tempo real</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Resumo do acervo -->
+    <section class="resumo" aria-label="Resumo do acervo">
+      <div class="card-resumo">
+        <span class="numero" id="total-livros">-</span>
+        <span class="rotulo">Total de exemplares</span>
+      </div>
+      <div class="card-resumo disponivel">
+        <span class="numero" id="total-disponiveis">-</span>
+        <span class="rotulo">Disponíveis</span>
+      </div>
+      <div class="card-resumo emprestado">
+        <span class="numero" id="total-emprestados">-</span>
+        <span class="rotulo">Emprestados</span>
+      </div>
+    </section>
+
+    <!-- Barra de busca e filtros -->
+    <section class="filtros">
+      <input 
+        type="search" 
+        id="campo-busca" 
+        placeholder="Buscar por título, código, CDU, patrimônio ou ISBN..." 
+        aria-label="Buscar livro"
+      >
+      <select id="filtro-status" aria-label="Filtrar por disponibilidade">
+        <option value="todos">Todos os status</option>
+        <option value="Disponível">Somente disponíveis</option>
+        <option value="Emprestado">Somente emprestados</option>
+      </select>
+      <select id="filtro-unidade" aria-label="Filtrar por unidade">
+        <option value="todas">Todas as unidades</option>
+      </select>
+    </section>
+
+    <!-- Área onde os livros serão carregados -->
+    <section id="lista-livros" class="grid-livros">
+      <div class="mensagem-estado">Carregando acervo da biblioteca...</div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <div class="container">
+      <p>Acervo sincronizado automaticamente com o sistema da biblioteca.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
 </body>
 </html>
