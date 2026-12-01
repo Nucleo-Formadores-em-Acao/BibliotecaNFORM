@@ -1,15 +1,20 @@
 :root {
-  --cor-primaria: #1e3a5f;
-  --cor-primaria-escura: #142842;
-  --cor-fundo: #f4f6f9;
+  --azul-pastel-topo-1: #5b8fb9;
+  --azul-pastel-topo-2: #46759b;
+  --azul-pastel-foco: #7aa7cc;
+  --azul-pastel-fundo: #dbeafe;
+  --azul-pastel-texto: #1e40af;
+
+  --cor-fundo: #f3f6fa;
   --cor-cartao: #ffffff;
   --cor-texto: #1f2937;
-  --cor-texto-suave: #6b7280;
-  --cor-borda: #e5e7eb;
-  --verde-fundo: #dcfce7;
-  --verde-texto: #166534;
+  --cor-texto-suave: #64748b;
+  --cor-borda: #dbe4ee;
+
   --vermelho-fundo: #fee2e2;
   --vermelho-texto: #991b1b;
+
+  /* Verde exclusivo do botão WhatsApp */
   --whatsapp: #16a34a;
   --whatsapp-hover: #15803d;
 }
@@ -37,9 +42,9 @@ body {
   padding: 0 20px;
 }
 
-/* Cabeçalho */
+/* Cabeçalho em azul pastel */
 .topo {
-  background: linear-gradient(135deg, var(--cor-primaria), var(--cor-primaria-escura));
+  background: linear-gradient(135deg, var(--azul-pastel-topo-1), var(--azul-pastel-topo-2));
   color: #ffffff;
   padding: 36px 0;
   text-align: center;
@@ -52,7 +57,7 @@ body {
 }
 
 .topo p {
-  color: #cbd5e1;
+  color: #e2eef8;
   font-size: 1rem;
 }
 
@@ -74,18 +79,18 @@ main {
   border-radius: 10px;
   padding: 16px;
   text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px rgba(70, 117, 155, 0.06);
 }
 
 .card-resumo .numero {
   display: block;
   font-size: 1.8rem;
   font-weight: 700;
-  color: var(--cor-primaria);
+  color: var(--azul-pastel-topo-2);
 }
 
 .card-resumo.disponivel .numero {
-  color: var(--verde-texto);
+  color: var(--azul-pastel-texto);
 }
 
 .card-resumo.emprestado .numero {
@@ -97,10 +102,10 @@ main {
   color: var(--cor-texto-suave);
 }
 
-/* Barra de filtros padronizada (3 colunas iguais) */
+/* Barra de filtros padronizada (2 colunas do mesmo tamanho) */
 .filtros {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   margin-bottom: 24px;
 }
@@ -124,11 +129,11 @@ main {
 
 .filtros input:focus,
 .filtros select:focus {
-  outline: 2px solid var(--cor-primaria);
+  outline: 2px solid var(--azul-pastel-foco);
   border-color: transparent;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .filtros {
     grid-template-columns: 1fr;
   }
@@ -150,13 +155,31 @@ main {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 6px rgba(70, 117, 155, 0.06);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .card-livro:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 6px 14px rgba(70, 117, 155, 0.12);
+}
+
+/* Estilo cinza fosco para títulos totalmente emprestados */
+.card-livro.indisponivel {
+  background-color: #e5e7eb;
+  border-color: #d1d5db;
+  box-shadow: none;
+  opacity: 0.74;
+  filter: grayscale(40%);
+}
+
+.card-livro.indisponivel:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.card-livro.indisponivel .titulo-livro {
+  color: #4b5563;
 }
 
 .card-topo {
@@ -176,8 +199,8 @@ main {
 }
 
 .badge.disponivel {
-  background-color: var(--verde-fundo);
-  color: var(--verde-texto);
+  background-color: var(--azul-pastel-fundo);
+  color: var(--azul-pastel-texto);
 }
 
 .badge.emprestado {
@@ -212,13 +235,13 @@ main {
   font-weight: 600;
   padding: 3px 8px;
   border-radius: 6px;
-  background-color: #f3f4f6;
+  background-color: #e8eef5;
   color: var(--cor-texto-suave);
 }
 
 .tag-contagem.disp {
-  background-color: var(--verde-fundo);
-  color: var(--verde-texto);
+  background-color: var(--azul-pastel-fundo);
+  color: var(--azul-pastel-texto);
 }
 
 .tag-contagem.emp {
@@ -233,6 +256,10 @@ main {
   border-top: 1px solid var(--cor-borda);
   padding-top: 12px;
   margin-bottom: 16px;
+}
+
+.card-livro.indisponivel .detalhes-livro {
+  border-top-color: #d1d5db;
 }
 
 .detalhes-livro li {
@@ -266,8 +293,8 @@ main {
 }
 
 .btn-indisponivel {
-  background-color: #f3f4f6;
-  color: #9ca3af;
+  background-color: #d1d5db;
+  color: #6b7280;
   cursor: not-allowed;
 }
 
