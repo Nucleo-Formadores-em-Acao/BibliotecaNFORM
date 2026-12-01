@@ -15,12 +15,8 @@
   </header>
 
   <main class="container">
-    <!-- Resumo do acervo -->
+    <!-- Resumo do acervo (apenas Disponíveis e Emprestados) -->
     <section class="resumo" aria-label="Resumo do acervo">
-      <div class="card-resumo">
-        <span class="numero" id="total-livros">-</span>
-        <span class="rotulo">Total de exemplares</span>
-      </div>
       <div class="card-resumo disponivel">
         <span class="numero" id="total-disponiveis">-</span>
         <span class="rotulo">Disponíveis</span>
@@ -36,7 +32,7 @@
       <input 
         type="search" 
         id="campo-busca" 
-        placeholder="Buscar por título, código, CDU, patrimônio ou ISBN..." 
+        placeholder="Buscar por título, código ou ISBN..." 
         aria-label="Buscar livro"
       >
       <select id="filtro-status" aria-label="Filtrar por disponibilidade">
