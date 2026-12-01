@@ -6,12 +6,10 @@ let todosExemplares = [];
 const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
 const statusEl = document.getElementById("filtro-status");
-const unidadeEl = document.getElementById("filtro-unidade");
 
 document.addEventListener("DOMContentLoaded", carregarCatalogo);
 buscaEl.addEventListener("input", aplicarFiltros);
 statusEl.addEventListener("change", aplicarFiltros);
-unidadeEl.addEventListener("change", aplicarFiltros);
 
 async function carregarCatalogo() {
   try {
@@ -27,7 +25,6 @@ async function carregarCatalogo() {
 
     todosExemplares = dados;
     atualizarContadores(todosExemplares);
-    preencherFiltroUnidades(todosExemplares);
     aplicarFiltros();
   } catch (erro) {
     console.error("Erro ao carregar acervo:", erro);
@@ -47,16 +44,6 @@ function atualizarContadores(exemplares) {
   document.getElementById("total-livros").textContent = exemplares.length;
   document.getElementById("total-disponiveis").textContent = disponiveis;
   document.getElementById("total-emprestados").textContent = emprestados;
-}
-
-function preencherFiltroUnidades(exemplares) {
-  const unidades = [...new Set(exemplares.map(l => l.unidade).filter(Boolean))].sort();
-  unidades.forEach(unidade => {
-    const option = document.createElement("option");
-    option.value = unidade;
-    option.textContent = `Unidade: ${unidade}`;
-    unidadeEl.appendChild(option);
-  });
 }
 
 function normalizarTexto(texto) {
@@ -108,7 +95,6 @@ function agruparPorTitulo(exemplares) {
     total: grupo.total,
     disponiveis: grupo.disponiveis,
     emprestados: grupo.emprestados,
-    // Só fica "Emprestado" se NENHUMA unidade estiver disponível
     status: grupo.disponiveis > 0 ? "Disponível" : "Emprestado",
     codigos: Array.from(grupo.codigos).join(", "),
     cdus: Array.from(grupo.cdus).join(", "),
@@ -121,26 +107,28 @@ function agruparPorTitulo(exemplares) {
 function aplicarFiltros() {
   const termo = normalizarTexto(buscaEl.value);
   const statusSelecionado = statusEl.value;
-  const unidadeSelecionada = unidadeEl.value;
 
-  // 1. Filtra os exemplares individuais por unidade e termo de busca
+  // 1. Filtra os exemplares individuais pelo termo de busca
   const exemplaresFiltrados = todosExemplares.filter(item => {
-    const bateUnidade = unidadeSelecionada === "todas" || item.unidade === unidadeSelecionada;
-
     const textoBuscavel = normalizarTexto(
       `${item.titulo} ${item.codLivro} ${item.cdu} ${item.patrimonio} ${item.isbn} ${item.unidade}`
     );
-    const bateBusca = !termo || textoBuscavel.includes(termo);
-
-    return bateUnidade && bateBusca;
+    return !termo || textoBuscavel.includes(termo);
   });
 
-  // 2. Agrupa os exemplares filtrados por título
+  // 2. Agrupa os exemplares por título
   const livrosAgrupados = agruparPorTitulo(exemplaresFiltrados);
 
-  // 3. Filtra pelo status geral do título (Disponível se >= 1 unidade livre; Emprestado se 0 livres)
+  // 3. Filtra pelo status geral do título
   const resultadoFinal = livrosAgrupados.filter(livro => {
     return statusSelecionado === "todos" || livro.status === statusSelecionado;
+  });
+
+  // 4. Joga os títulos totalmente emprestados para o final da lista
+  resultadoFinal.sort((a, b) => {
+    const aIndisponivel = a.disponiveis === 0 ? 1 : 0;
+    const bIndisponivel = b.disponiveis === 0 ? 1 : 0;
+    return aIndisponivel - bIndisponivel;
   });
 
   renderizarLivros(resultadoFinal);
@@ -161,6 +149,7 @@ function renderizarLivros(livros) {
   listaEl.innerHTML = livros.map(livro => {
     const disponivel = livro.status === "Disponível";
     const classeBadge = disponivel ? "disponivel" : "emprestado";
+    const classeCard = disponivel ? "" : "indisponivel";
 
     const textoDisp = `${livro.disponiveis} ${livro.disponiveis === 1 ? "disponível" : "disponíveis"}`;
     const textoEmp = `${livro.emprestados} ${livro.emprestados === 1 ? "emprestado" : "emprestados"}`;
@@ -181,7 +170,7 @@ function renderizarLivros(livros) {
       : `<span class="btn-acao btn-indisponivel">Todas as unidades emprestadas</span>`;
 
     return `
-      <article class="card-livro">
+      <article class="card-livro ${classeCard}">
         <div>
           <div class="card-topo">
             <span class="badge ${classeBadge}">${escaparHTML(livro.status)}</span>
