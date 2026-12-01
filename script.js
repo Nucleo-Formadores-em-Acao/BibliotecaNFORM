@@ -1,5 +1,5 @@
 const API_URL = "https://script.google.com/a/macros/escola.pr.gov.br/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
-const WHATSAPP_NUMERO = "5541997219315";
+const WHATSAPP_NUMERO = "554133401607";
 
 let todosExemplares = [];
 
@@ -41,7 +41,6 @@ function atualizarContadores(exemplares) {
   const disponiveis = exemplares.filter(l => l.status === "Disponível").length;
   const emprestados = exemplares.filter(l => l.status === "Emprestado").length;
 
-  document.getElementById("total-livros").textContent = exemplares.length;
   document.getElementById("total-disponiveis").textContent = disponiveis;
   document.getElementById("total-emprestados").textContent = emprestados;
 }
@@ -63,19 +62,14 @@ function agruparPorTitulo(exemplares) {
     if (!mapa.has(chave)) {
       mapa.set(chave, {
         titulo: item.titulo,
-        total: 0,
         disponiveis: 0,
         emprestados: 0,
         codigos: new Set(),
-        cdus: new Set(),
-        patrimonios: new Set(),
-        isbns: new Set(),
-        unidades: new Set()
+        isbns: new Set()
       });
     }
 
     const grupo = mapa.get(chave);
-    grupo.total += 1;
 
     if (item.status === "Disponível") {
       grupo.disponiveis += 1;
@@ -84,23 +78,16 @@ function agruparPorTitulo(exemplares) {
     }
 
     if (item.codLivro) grupo.codigos.add(item.codLivro);
-    if (item.cdu) grupo.cdus.add(item.cdu);
-    if (item.patrimonio) grupo.patrimonios.add(item.patrimonio);
     if (item.isbn) grupo.isbns.add(item.isbn);
-    if (item.unidade) grupo.unidades.add(item.unidade);
   });
 
   return Array.from(mapa.values()).map(grupo => ({
     titulo: grupo.titulo,
-    total: grupo.total,
     disponiveis: grupo.disponiveis,
     emprestados: grupo.emprestados,
     status: grupo.disponiveis > 0 ? "Disponível" : "Emprestado",
     codigos: Array.from(grupo.codigos).join(", "),
-    cdus: Array.from(grupo.cdus).join(", "),
-    patrimonios: Array.from(grupo.patrimonios).join(", "),
-    isbns: Array.from(grupo.isbns).join(", "),
-    unidades: Array.from(grupo.unidades).join(", ")
+    isbns: Array.from(grupo.isbns).join(", ")
   }));
 }
 
@@ -108,23 +95,19 @@ function aplicarFiltros() {
   const termo = normalizarTexto(buscaEl.value);
   const statusSelecionado = statusEl.value;
 
-  // 1. Filtra os exemplares individuais pelo termo de busca
   const exemplaresFiltrados = todosExemplares.filter(item => {
     const textoBuscavel = normalizarTexto(
-      `${item.titulo} ${item.codLivro} ${item.cdu} ${item.patrimonio} ${item.isbn} ${item.unidade}`
+      `${item.titulo} ${item.codLivro} ${item.isbn}`
     );
     return !termo || textoBuscavel.includes(termo);
   });
 
-  // 2. Agrupa os exemplares por título
   const livrosAgrupados = agruparPorTitulo(exemplaresFiltrados);
 
-  // 3. Filtra pelo status geral do título
   const resultadoFinal = livrosAgrupados.filter(livro => {
     return statusSelecionado === "todos" || livro.status === statusSelecionado;
   });
 
-  // 4. Joga os títulos totalmente emprestados para o final da lista
   resultadoFinal.sort((a, b) => {
     const aIndisponivel = a.disponiveis === 0 ? 1 : 0;
     const bIndisponivel = b.disponiveis === 0 ? 1 : 0;
@@ -154,12 +137,9 @@ function renderizarLivros(livros) {
     const textoDisp = `${livro.disponiveis} ${livro.disponiveis === 1 ? "disponível" : "disponíveis"}`;
     const textoEmp = `${livro.emprestados} ${livro.emprestados === 1 ? "emprestado" : "emprestados"}`;
 
-    const itensDetalhes = [
-      livro.cdus ? `<li><strong>CDU:</strong> ${escaparHTML(livro.cdus)}</li>` : "",
-      livro.patrimonios ? `<li><strong>Patrimônio:</strong> ${escaparHTML(livro.patrimonios)}</li>` : "",
-      livro.isbns ? `<li><strong>ISBN:</strong> ${escaparHTML(livro.isbns)}</li>` : "",
-      livro.unidades ? `<li><strong>Unidade:</strong> ${escaparHTML(livro.unidades)}</li>` : ""
-    ].filter(Boolean).join("");
+    const detalheISBN = livro.isbns
+      ? `<ul class="detalhes-livro"><li><strong>ISBN:</strong> ${escaparHTML(livro.isbns)}</li></ul>`
+      : "";
 
     const mensagemWhats = encodeURIComponent(
       `Olá! Vi no catálogo online e gostaria de solicitar o empréstimo do livro "${livro.titulo}".`
@@ -180,9 +160,8 @@ function renderizarLivros(livros) {
           <div class="contagem-exemplares">
             <span class="tag-contagem disp">${textoDisp}</span>
             <span class="tag-contagem emp">${textoEmp}</span>
-            ${livro.total > 1 ? `<span class="tag-contagem">Total: ${livro.total}</span>` : ""}
           </div>
-          ${itensDetalhes ? `<ul class="detalhes-livro">${itensDetalhes}</ul>` : ""}
+          ${detalheISBN}
         </div>
         ${botaoAcao}
       </article>
