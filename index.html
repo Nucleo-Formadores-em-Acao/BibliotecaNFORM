@@ -9,13 +9,13 @@
 <body>
   <header class="topo">
     <div class="container">
-      <h1> Catálogo da Biblioteca</h1>
-      <p>Consulte os exemplares do nosso acervo e verifique a disponibilidade em tempo real</p>
+      <h1>📚 Catálogo da Biblioteca</h1>
+      <p>Consulte os exemplares do nosso acervo e monte sua sacola de empréstimo</p>
     </div>
   </header>
 
   <main class="container">
-    <!-- Resumo do acervo (apenas Disponíveis e Emprestados) -->
+    <!-- Resumo do acervo -->
     <section class="resumo" aria-label="Resumo do acervo">
       <div class="card-resumo disponivel">
         <span class="numero" id="total-disponiveis">-</span>
@@ -42,11 +42,46 @@
       </select>
     </section>
 
-    <!-- Área onde os livros serão carregados -->
+    <!-- Grade de livros -->
     <section id="lista-livros" class="grid-livros">
       <div class="mensagem-estado">Carregando acervo da biblioteca...</div>
     </section>
   </main>
+
+  <!-- Botão flutuante da sacola -->
+  <button type="button" id="btn-abrir-sacola" class="btn-sacola-flutuante" aria-label="Abrir sacola de empréstimos">
+    <span>🛍️ Sacola</span>
+    <span id="contador-sacola" class="contador-sacola">0</span>
+  </button>
+
+  <!-- Fundo escuro ao abrir a sacola -->
+  <div id="sacola-overlay" class="sacola-overlay"></div>
+
+  <!-- Gaveta lateral da sacola -->
+  <aside id="sacola-drawer" class="sacola-drawer" aria-label="Sacola de empréstimos" aria-hidden="true">
+    <div class="sacola-cabecalho">
+      <h2>🛍️ Minha Sacola</h2>
+      <button type="button" id="btn-fechar-sacola" class="btn-fechar-sacola" aria-label="Fechar sacola">&times;</button>
+    </div>
+
+    <div id="sacola-itens" class="sacola-itens">
+      <p class="sacola-vazia">Sua sacola está vazia. Adicione livros disponíveis do catálogo.</p>
+    </div>
+
+    <div id="sacola-rodape" class="sacola-rodape oculto">
+      <div class="sacola-identificacao">
+        <input type="text" id="leitor-nome" placeholder="Seu nome (opcional)">
+        <input type="text" id="leitor-turma" placeholder="Turma / Série (opcional)">
+      </div>
+
+      <button type="button" id="btn-enviar-whatsapp" class="btn-acao btn-whatsapp">
+        Solicitar livros via WhatsApp
+      </button>
+      <button type="button" id="btn-limpar-sacola" class="btn-limpar-sacola">
+        Limpar sacola
+      </button>
+    </div>
+  </aside>
 
   <footer class="rodape">
     <div class="container">
