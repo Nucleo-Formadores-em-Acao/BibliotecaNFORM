@@ -6,6 +6,9 @@ let todosExemplares = [];
 let livrosCatalogo = [];
 let listaLeitura = carregarListaStorage();
 
+// Cache em memória das URLs de capa por ISBN (evita requisições repetidas ao filtrar)
+const cacheCapas = new Map();
+
 const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
 const statusEl = document.getElementById("filtro-status");
@@ -29,6 +32,37 @@ btnFecharLista.addEventListener("click", fecharLista);
 listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
 btnLimparLista.addEventListener("click", limparLista);
+
+// Salva no cache quando a capa carrega com sucesso
+listaEl.addEventListener("load", (evento) => {
+  const img = evento.target;
+  if (img.tagName !== "IMG" || !img.dataset.isbn) return;
+  cacheCapas.set(img.dataset.isbn, img.src);
+}, true);
+
+// Fallback automático: Open Library -> Google Books -> Capa padrão
+listaEl.addEventListener("error", async (evento) => {
+  const img = evento.target;
+  if (img.tagName !== "IMG" || !img.dataset.isbn) return;
+
+  const isbn = img.dataset.isbn;
+  const tentativa = img.dataset.tentativa || "openlibrary";
+
+  if (tentativa === "openlibrary") {
+    img.dataset.tentativa = "googlebooks";
+    const urlGoogle = await buscarCapaGoogleBooks(isbn);
+
+    if (urlGoogle) {
+      cacheCapas.set(isbn, urlGoogle);
+      img.src = urlGoogle;
+      return;
+    }
+  }
+
+  // Se nenhuma base tiver a capa, ativa a capa ilustrada padrão
+  cacheCapas.set(isbn, "SEM_CAPA");
+  exibirPlaceholderCapa(img);
+}, true);
 
 // Delegação de cliques nos cards de livros
 listaEl.addEventListener("click", (evento) => {
@@ -57,6 +91,45 @@ listaItensEl.addEventListener("click", (evento) => {
     removerDaLista(chave);
   }
 });
+
+async function buscarCapaGoogleBooks(isbn) {
+  try {
+    const resposta = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}`);
+    if (!resposta.ok) return null;
+
+    const dados = await resposta.json();
+    const links = dados.items?.[0]?.volumeInfo?.imageLinks;
+    const urlBruta = links?.thumbnail || links?.smallThumbnail;
+
+    return urlBruta ? urlBruta.replace(/^http:\/\//i, "https://") : null;
+  } catch {
+    return null;
+  }
+}
+
+function exibirPlaceholderCapa(img) {
+  const container = img.closest(".capa-container");
+  if (!container) return;
+
+  img.style.display = "none";
+  const placeholder = container.querySelector(".capa-placeholder");
+  if (placeholder) {
+    placeholder.classList.remove("oculto");
+  }
+}
+
+function extrairIsbnValido(isbnBruto) {
+  if (!isbnBruto) return "";
+  const partes = String(isbnBruto).split(/[,;/\s]+/);
+
+  for (const parte of partes) {
+    const limpo = parte.replace(/[^0-9Xx]/g, "").toUpperCase();
+    if (limpo.length === 10 || limpo.length === 13) {
+      return limpo;
+    }
+  }
+  return "";
+}
 
 function carregarListaStorage() {
   try {
@@ -130,7 +203,8 @@ function agruparPorTitulo(exemplares) {
         emprestados: 0,
         codigos: new Set(),
         codigosDisponiveis: [],
-        isbns: new Set()
+        isbns: new Set(),
+        isbnPrincipal: ""
       });
     }
 
@@ -144,7 +218,12 @@ function agruparPorTitulo(exemplares) {
     }
 
     if (item.codLivro) grupo.codigos.add(item.codLivro);
-    if (item.isbn) grupo.isbns.add(item.isbn);
+    if (item.isbn) {
+      grupo.isbns.add(item.isbn);
+      if (!grupo.isbnPrincipal) {
+        grupo.isbnPrincipal = extrairIsbnValido(item.isbn);
+      }
+    }
   });
 
   return Array.from(mapa.values()).map(grupo => ({
@@ -156,11 +235,11 @@ function agruparPorTitulo(exemplares) {
     codigos: Array.from(grupo.codigos).join(", "),
     codigosDisponiveis: grupo.codigosDisponiveis,
     codigoSelecionado: grupo.codigosDisponiveis[0] || "",
-    isbns: Array.from(grupo.isbns).join(", ")
+    isbns: Array.from(grupo.isbns).join(", "),
+    isbnPrincipal: grupo.isbnPrincipal
   }));
 }
 
-// Mantém na lista apenas títulos com estoque e garante o código de 1 única unidade disponível
 function sincronizarListaComEstoque() {
   const mapaEstoque = new Map(livrosCatalogo.map(l => [l.chave, l]));
   const chavesVistas = new Set();
@@ -305,6 +384,32 @@ function escaparHTML(texto) {
   return div.innerHTML;
 }
 
+function gerarHtmlCapa(livro) {
+  const isbn = livro.isbnPrincipal;
+  const statusCache = isbn ? cacheCapas.get(isbn) : "SEM_CAPA";
+  const mostrarSomentePlaceholder = !isbn || statusCache === "SEM_CAPA";
+
+  const urlInicial = !mostrarSomentePlaceholder
+    ? (statusCache || `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-M.jpg?default=false`)
+    : "";
+
+  const imgHtml = !mostrarSomentePlaceholder
+    ? `<img class="capa-img" src="${escaparHTML(urlInicial)}" data-isbn="${escaparHTML(isbn)}" data-tentativa="openlibrary" alt="Capa de ${escaparHTML(livro.titulo)}" loading="lazy">`
+    : "";
+
+  const classePlaceholder = mostrarSomentePlaceholder ? "capa-placeholder" : "capa-placeholder oculto";
+
+  return `
+    <div class="capa-container">
+      ${imgHtml}
+      <div class="${classePlaceholder}">
+        <span class="capa-placeholder-icone">📘</span>
+        <span class="capa-placeholder-titulo">${escaparHTML(livro.titulo)}</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderizarLivros(livros) {
   if (livros.length === 0) {
     listaEl.innerHTML = `<div class="mensagem-estado">Nenhum livro encontrado com os filtros atuais.</div>`;
@@ -341,6 +446,7 @@ function renderizarLivros(livros) {
             <span class="badge ${classeBadge}">${escaparHTML(livro.status)}</span>
             ${livro.codigos ? `<span class="codigo-tag">Cód: ${escaparHTML(livro.codigos)}</span>` : ""}
           </div>
+          ${gerarHtmlCapa(livro)}
           <h2 class="titulo-livro">${escaparHTML(livro.titulo)}</h2>
           <div class="contagem-exemplares">
             <span class="tag-contagem disp">${textoDisp}</span>
