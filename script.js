@@ -129,6 +129,7 @@ function agruparPorTitulo(exemplares) {
         disponiveis: 0,
         emprestados: 0,
         codigos: new Set(),
+        codigosDisponiveis: [],
         isbns: new Set()
       });
     }
@@ -137,6 +138,7 @@ function agruparPorTitulo(exemplares) {
 
     if (item.status === "Disponível") {
       grupo.disponiveis += 1;
+      if (item.codLivro) grupo.codigosDisponiveis.push(item.codLivro);
     } else {
       grupo.emprestados += 1;
     }
@@ -152,11 +154,13 @@ function agruparPorTitulo(exemplares) {
     emprestados: grupo.emprestados,
     status: grupo.disponiveis > 0 ? "Disponível" : "Emprestado",
     codigos: Array.from(grupo.codigos).join(", "),
+    codigosDisponiveis: grupo.codigosDisponiveis,
+    codigoSelecionado: grupo.codigosDisponiveis[0] || "",
     isbns: Array.from(grupo.isbns).join(", ")
   }));
 }
 
-// Remove da lista salva qualquer título que não tenha mais exemplares disponíveis
+// Mantém na lista apenas títulos com estoque e garante o código de 1 única unidade disponível
 function sincronizarListaComEstoque() {
   const mapaEstoque = new Map(livrosCatalogo.map(l => [l.chave, l]));
   const chavesVistas = new Set();
@@ -168,10 +172,14 @@ function sincronizarListaComEstoque() {
       if (!livroAtual || livroAtual.disponiveis <= 0) return null;
 
       chavesVistas.add(item.chave);
+      const codigoValido = livroAtual.codigosDisponiveis.includes(item.codigoUnidade)
+        ? item.codigoUnidade
+        : livroAtual.codigoSelecionado;
+
       return {
         chave: livroAtual.chave,
         titulo: livroAtual.titulo,
-        codigos: livroAtual.codigos
+        codigoUnidade: codigoValido
       };
     })
     .filter(Boolean);
@@ -183,14 +191,13 @@ function adicionarNaLista(chave) {
   const livro = livrosCatalogo.find(l => l.chave === chave);
   if (!livro || livro.disponiveis <= 0) return;
 
-  // Bloqueia a adição se o título já estiver na lista de leitura
   const jaExiste = listaLeitura.some(item => item.chave === chave);
   if (jaExiste) return;
 
   listaLeitura.push({
     chave: livro.chave,
     titulo: livro.titulo,
-    codigos: livro.codigos
+    codigoUnidade: livro.codigoSelecionado
   });
 
   salvarListaStorage();
@@ -241,7 +248,7 @@ function atualizarInterfaceLista() {
         <span class="lista-item-titulo">${escaparHTML(item.titulo)}</span>
         <button type="button" class="btn-remover-item" data-acao="remover" data-chave="${escaparHTML(item.chave)}">Remover</button>
       </div>
-      ${item.codigos ? `<div class="lista-item-sub">Cód: ${escaparHTML(item.codigos)}</div>` : ""}
+      ${item.codigoUnidade ? `<div class="lista-item-sub">Cód. unidade: ${escaparHTML(item.codigoUnidade)}</div>` : ""}
     </div>
   `).join("");
 }
@@ -252,7 +259,7 @@ function enviarPedidoWhatsApp() {
   const nome = document.getElementById("leitor-nome").value.trim();
 
   const listaFormatada = listaLeitura.map((item, idx) => {
-    const codTexto = item.codigos ? ` (Cód: ${item.codigos})` : "";
+    const codTexto = item.codigoUnidade ? ` (Cód: ${item.codigoUnidade})` : "";
     return `${idx + 1}. *${item.titulo}*${codTexto}`;
   }).join("\n");
 
