@@ -134,7 +134,7 @@ async function descobrirCapaLivro(livro) {
   const urlPt = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, true);
   if (urlPt) return urlPt;
 
-  // 2. Fallback sem filtro de idioma (para livros sem idioma marcado ou em língua estrangeira)
+  // 2. Fallback sem filtro de idioma
   const urlGeral = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, false);
   if (urlGeral) return urlGeral;
 
@@ -475,6 +475,47 @@ function escaparHTML(texto) {
   return div.innerHTML;
 }
 
+function gerarHashTitulo(texto) {
+  let hash = 0;
+  const str = String(texto || "");
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash);
+}
+
+function obterArteSvgCapa(indice) {
+  const padroes = [
+    // 0: Arcos editoriais modernos
+    `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
+      <path d="M24 240 V110 A56 56 0 0 1 136 110 V240" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.28"/>
+      <path d="M40 240 V116 A40 40 0 0 1 120 116 V240" fill="none" stroke="currentColor" stroke-width="1" opacity="0.18"/>
+      <circle cx="80" cy="48" r="14" fill="currentColor" opacity="0.14"/>
+    </svg>`,
+    // 1: Círculos concêntricos minimalistas
+    `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
+      <circle cx="132" cy="42" r="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.22"/>
+      <circle cx="132" cy="42" r="34" fill="currentColor" opacity="0.09"/>
+      <circle cx="28" cy="204" r="46" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.2"/>
+    </svg>`,
+    // 2: Moldura clássica com ornamentos nos cantos
+    `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
+      <rect x="14" y="14" width="132" height="212" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.32"/>
+      <rect x="20" y="20" width="120" height="200" rx="2" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.2"/>
+      <polygon points="80,28 84,33 80,38 76,33" fill="currentColor" opacity="0.45"/>
+      <polygon points="80,202 84,207 80,212 76,207" fill="currentColor" opacity="0.45"/>
+    </svg>`,
+    // 3: Ondas diagonais contemporâneas
+    `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
+      <path d="M-10 190 Q45 145 95 185 T175 165" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.26"/>
+      <path d="M-10 212 Q55 168 105 205 T175 188" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.18"/>
+      <path d="M-10 42 Q50 75 110 38 T175 56" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.2"/>
+    </svg>`
+  ];
+  return padroes[indice % padroes.length];
+}
+
 function gerarHtmlCapa(livro) {
   const urlCache = cacheCapas.get(livro.chave);
   const temUrlValida = urlCache && urlCache !== "SEM_CAPA";
@@ -483,18 +524,32 @@ function gerarHtmlCapa(livro) {
     enfileirarBuscaCapa(livro);
   }
 
+  const hash = gerarHashTitulo(livro.chave || livro.titulo);
+  const temaIdx = hash % 6;
+  const padraoIdx = Math.floor(hash / 6) % 4;
+  const arteSvg = obterArteSvgCapa(padraoIdx);
+
   const imgHtml = temUrlValida
     ? `<img class="capa-img" src="${escaparHTML(urlCache)}" alt="Capa de ${escaparHTML(livro.titulo)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('oculto');">`
     : "";
 
-  const classePlaceholder = temUrlValida ? "capa-placeholder oculto" : "capa-placeholder";
+  const classePlaceholder = temUrlValida
+    ? `capa-placeholder capa-tema-${temaIdx} oculto`
+    : `capa-placeholder capa-tema-${temaIdx}`;
 
   return `
     <div class="capa-container" data-chave="${escaparHTML(livro.chave)}">
       ${imgHtml}
       <div class="${classePlaceholder}">
-        <span class="capa-placeholder-icone">📘</span>
+        ${arteSvg}
+        <span class="capa-selo">Biblioteca</span>
         <span class="capa-placeholder-titulo">${escaparHTML(livro.titulo)}</span>
+        <span class="capa-ornamento" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v14a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 0 2 20V5.5z"/>
+            <path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v14a1.5 1.5 0 0 1 1.5-1.5h6A2.5 2.5 0 0 1 22 20V5.5z"/>
+          </svg>
+        </span>
       </div>
     </div>
   `;
