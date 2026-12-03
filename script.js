@@ -1,7 +1,7 @@
 const API_URL = "https://script.google.com/a/macros/escola.pr.gov.br/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
 const WHATSAPP_NUMERO = "554133401607";
 const STORAGE_KEY = "biblioteca_lista_leitura_v1";
-const CAPAS_STORAGE_KEY = "biblioteca_capas_cache_v1";
+const CAPAS_STORAGE_KEY = "biblioteca_capas_titulo_v1";
 
 let todosExemplares = [];
 let livrosCatalogo = [];
@@ -12,7 +12,7 @@ const cacheCapas = carregarCapasStorage();
 const filaCapas = [];
 const buscasEmAndamento = new Set();
 let workersAtivos = 0;
-const MAX_WORKERS_CAPA = 3;
+const MAX_WORKERS_CAPA = 2;
 
 const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
@@ -121,45 +121,30 @@ function processarFilaCapas() {
       .finally(() => {
         buscasEmAndamento.delete(livro.chave);
         workersAtivos -= 1;
-        setTimeout(processarFilaCapas, 180);
+        setTimeout(processarFilaCapas, 300);
       });
   }
 }
 
 async function descobrirCapaLivro(livro) {
-  // 1. Tenta Open Library pelo ISBN
-  if (livro.isbnPrincipal) {
-    const urlOpenLibrary = `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(livro.isbnPrincipal)}-M.jpg?default=false`;
-    const valida = await testarCarregamentoImagem(urlOpenLibrary);
-    if (valida) return urlOpenLibrary;
-
-    // 2. Tenta Google Books pelo ISBN
-    const urlGoogleIsbn = await buscarGoogleBooks(`isbn:${encodeURIComponent(livro.isbnPrincipal)}`, null);
-    if (urlGoogleIsbn) return urlGoogleIsbn;
-  }
-
-  // 3. Fallback: busca pelo título no Google Books (útil para livros sem ISBN ou edições diferentes)
   const tituloLimpo = limparTituloParaBusca(livro.titulo);
-  if (tituloLimpo.length >= 3) {
-    const urlGoogleTitulo = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, livro.titulo);
-    if (urlGoogleTitulo) return urlGoogleTitulo;
-  }
+  if (tituloLimpo.length < 2) return null;
+
+  // 1. Prioriza edições em português pelo título
+  const urlPt = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, true);
+  if (urlPt) return urlPt;
+
+  // 2. Fallback sem filtro de idioma (para livros sem idioma marcado ou em língua estrangeira)
+  const urlGeral = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, false);
+  if (urlGeral) return urlGeral;
 
   return null;
 }
 
-function testarCarregamentoImagem(url) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img.naturalWidth > 1);
-    img.onerror = () => resolve(false);
-    img.src = url;
-  });
-}
-
-async function buscarGoogleBooks(query, tituloOriginalParaValidar) {
+async function buscarGoogleBooks(query, tituloParaValidar, apenasPortugues = false) {
   try {
-    const resposta = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3`);
+    const filtroIdioma = apenasPortugues ? "&langRestrict=pt" : "";
+    const resposta = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${query}${filtroIdioma}&maxResults=5`);
     if (!resposta.ok) return null;
 
     const dados = await resposta.json();
@@ -171,7 +156,7 @@ async function buscarGoogleBooks(query, tituloOriginalParaValidar) {
       const urlBruta = links?.thumbnail || links?.smallThumbnail;
       if (!urlBruta) continue;
 
-      if (tituloOriginalParaValidar && !tituloCompativel(tituloOriginalParaValidar, info.title || "")) {
+      if (tituloParaValidar && !tituloCompativel(tituloParaValidar, info.title || "")) {
         continue;
       }
 
@@ -194,15 +179,25 @@ function limparTituloParaBusca(titulo) {
 }
 
 function tituloCompativel(tituloOriginal, tituloRetornado) {
+  const normOrig = normalizarTexto(tituloOriginal).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  const normRet = normalizarTexto(tituloRetornado).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+
+  if (!normOrig || !normRet) return false;
+  if (normOrig === normRet) return true;
+
   const stopWords = new Set(["o", "a", "os", "as", "de", "do", "da", "dos", "das", "e", "em", "um", "uma", "para", "com", "por"]);
 
-  const extrairPalavras = (txt) => normalizarTexto(txt)
-    .replace(/[^a-z0-9\s]/g, " ")
+  const extrairPalavras = (txt, minLen) => txt
     .split(/\s+/)
-    .filter(p => p.length >= 3 && !stopWords.has(p));
+    .filter(p => p.length >= minLen && !stopWords.has(p));
 
-  const palavrasOrig = extrairPalavras(tituloOriginal);
-  const palavrasRet = new Set(extrairPalavras(tituloRetornado));
+  let palavrasOrig = extrairPalavras(normOrig, 3);
+  let palavrasRet = new Set(extrairPalavras(normRet, 3));
+
+  if (palavrasOrig.length === 0) {
+    palavrasOrig = extrairPalavras(normOrig, 2);
+    palavrasRet = new Set(extrairPalavras(normRet, 2));
+  }
 
   if (palavrasOrig.length === 0 || palavrasRet.size === 0) return false;
 
@@ -232,19 +227,6 @@ function aplicarCapaNoCard(chave, titulo, url) {
     }
     img.src = url;
   });
-}
-
-function extrairIsbnValido(isbnBruto) {
-  if (!isbnBruto) return "";
-  const partes = String(isbnBruto).split(/[,;/\s]+/);
-
-  for (const parte of partes) {
-    const limpo = parte.replace(/[^0-9Xx]/g, "").toUpperCase();
-    if (limpo.length === 10 || limpo.length === 13) {
-      return limpo;
-    }
-  }
-  return "";
 }
 
 function carregarListaStorage() {
@@ -319,8 +301,7 @@ function agruparPorTitulo(exemplares) {
         emprestados: 0,
         codigos: new Set(),
         codigosDisponiveis: [],
-        isbns: new Set(),
-        isbnPrincipal: ""
+        isbns: new Set()
       });
     }
 
@@ -334,12 +315,7 @@ function agruparPorTitulo(exemplares) {
     }
 
     if (item.codLivro) grupo.codigos.add(item.codLivro);
-    if (item.isbn) {
-      grupo.isbns.add(item.isbn);
-      if (!grupo.isbnPrincipal) {
-        grupo.isbnPrincipal = extrairIsbnValido(item.isbn);
-      }
-    }
+    if (item.isbn) grupo.isbns.add(item.isbn);
   });
 
   return Array.from(mapa.values()).map(grupo => ({
@@ -351,8 +327,7 @@ function agruparPorTitulo(exemplares) {
     codigos: Array.from(grupo.codigos).join(", "),
     codigosDisponiveis: grupo.codigosDisponiveis,
     codigoSelecionado: grupo.codigosDisponiveis[0] || "",
-    isbns: Array.from(grupo.isbns).join(", "),
-    isbnPrincipal: grupo.isbnPrincipal
+    isbns: Array.from(grupo.isbns).join(", ")
   }));
 }
 
