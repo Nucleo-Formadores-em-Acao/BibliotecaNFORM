@@ -1,34 +1,34 @@
 const API_URL = "https://script.google.com/a/macros/escola.pr.gov.br/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
 const WHATSAPP_NUMERO = "554133401607";
-const STORAGE_KEY = "biblioteca_sacola_v1";
+const STORAGE_KEY = "biblioteca_lista_leitura_v1";
 
 let todosExemplares = [];
 let livrosCatalogo = [];
-let sacola = carregarSacolaStorage();
+let listaLeitura = carregarListaStorage();
 
 const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
 const statusEl = document.getElementById("filtro-status");
 
-const btnAbrirSacola = document.getElementById("btn-abrir-sacola");
-const btnFecharSacola = document.getElementById("btn-fechar-sacola");
-const sacolaOverlay = document.getElementById("sacola-overlay");
-const sacolaDrawer = document.getElementById("sacola-drawer");
-const sacolaItensEl = document.getElementById("sacola-itens");
-const sacolaRodapeEl = document.getElementById("sacola-rodape");
-const contadorSacolaEl = document.getElementById("contador-sacola");
+const btnAbrirLista = document.getElementById("btn-abrir-lista");
+const btnFecharLista = document.getElementById("btn-fechar-lista");
+const listaOverlay = document.getElementById("lista-overlay");
+const listaDrawer = document.getElementById("lista-drawer");
+const listaItensEl = document.getElementById("lista-itens");
+const listaRodapeEl = document.getElementById("lista-rodape");
+const contadorListaEl = document.getElementById("contador-lista");
 const btnEnviarWhatsApp = document.getElementById("btn-enviar-whatsapp");
-const btnLimparSacola = document.getElementById("btn-limpar-sacola");
+const btnLimparLista = document.getElementById("btn-limpar-lista");
 
 document.addEventListener("DOMContentLoaded", carregarCatalogo);
 buscaEl.addEventListener("input", aplicarFiltros);
 statusEl.addEventListener("change", aplicarFiltros);
 
-btnAbrirSacola.addEventListener("click", abrirSacola);
-btnFecharSacola.addEventListener("click", fecharSacola);
-sacolaOverlay.addEventListener("click", fecharSacola);
+btnAbrirLista.addEventListener("click", abrirLista);
+btnFecharLista.addEventListener("click", fecharLista);
+listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
-btnLimparSacola.addEventListener("click", limparSacola);
+btnLimparLista.addEventListener("click", limparLista);
 
 // Delegação de cliques nos cards de livros
 listaEl.addEventListener("click", (evento) => {
@@ -39,26 +39,26 @@ listaEl.addEventListener("click", (evento) => {
   const acao = botao.getAttribute("data-acao");
 
   if (acao === "adicionar") {
-    adicionarNaSacola(chave);
-  } else if (acao === "abrir-sacola") {
-    abrirSacola();
+    adicionarNaLista(chave);
+  } else if (acao === "abrir-lista") {
+    abrirLista();
   }
 });
 
-// Delegação de cliques dentro da gaveta da sacola
-sacolaItensEl.addEventListener("click", (evento) => {
+// Delegação de cliques dentro da gaveta da lista de leitura
+listaItensEl.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-acao]");
   if (!botao) return;
 
   const chave = botao.getAttribute("data-chave");
   const acao = botao.getAttribute("data-acao");
 
-  if (acao === "aumentar") alterarQuantidade(chave, 1);
-  if (acao === "diminuir") alterarQuantidade(chave, -1);
-  if (acao === "remover") removerDaSacola(chave);
+  if (acao === "remover") {
+    removerDaLista(chave);
+  }
 });
 
-function carregarSacolaStorage() {
+function carregarListaStorage() {
   try {
     const salvo = localStorage.getItem(STORAGE_KEY);
     return salvo ? JSON.parse(salvo) : [];
@@ -67,8 +67,8 @@ function carregarSacolaStorage() {
   }
 }
 
-function salvarSacolaStorage() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sacola));
+function salvarListaStorage() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(listaLeitura));
 }
 
 async function carregarCatalogo() {
@@ -85,9 +85,9 @@ async function carregarCatalogo() {
 
     todosExemplares = dados;
     livrosCatalogo = agruparPorTitulo(todosExemplares);
-    sincronizarSacolaComEstoque();
+    sincronizarListaComEstoque();
     atualizarContadores(todosExemplares);
-    atualizarInterfaceSacola();
+    atualizarInterfaceLista();
     aplicarFiltros();
   } catch (erro) {
     console.error("Erro ao carregar acervo:", erro);
@@ -156,145 +156,110 @@ function agruparPorTitulo(exemplares) {
   }));
 }
 
-// Garante que a sacola salva nunca ultrapasse a quantidade disponível atual
-function sincronizarSacolaComEstoque() {
+// Remove da lista salva qualquer título que não tenha mais exemplares disponíveis
+function sincronizarListaComEstoque() {
   const mapaEstoque = new Map(livrosCatalogo.map(l => [l.chave, l]));
-  sacola = sacola
+  const chavesVistas = new Set();
+
+  listaLeitura = listaLeitura
     .map(item => {
+      if (chavesVistas.has(item.chave)) return null;
       const livroAtual = mapaEstoque.get(item.chave);
       if (!livroAtual || livroAtual.disponiveis <= 0) return null;
+
+      chavesVistas.add(item.chave);
       return {
         chave: livroAtual.chave,
         titulo: livroAtual.titulo,
-        codigos: livroAtual.codigos,
-        quantidade: Math.min(item.quantidade, livroAtual.disponiveis)
+        codigos: livroAtual.codigos
       };
     })
     .filter(Boolean);
 
-  salvarSacolaStorage();
+  salvarListaStorage();
 }
 
-function adicionarNaSacola(chave) {
+function adicionarNaLista(chave) {
   const livro = livrosCatalogo.find(l => l.chave === chave);
   if (!livro || livro.disponiveis <= 0) return;
 
-  const existente = sacola.find(item => item.chave === chave);
-  if (existente) {
-    if (existente.quantidade < livro.disponiveis) {
-      existente.quantidade += 1;
-    }
-  } else {
-    sacola.push({
-      chave: livro.chave,
-      titulo: livro.titulo,
-      codigos: livro.codigos,
-      quantidade: 1
-    });
-  }
+  // Bloqueia a adição se o título já estiver na lista de leitura
+  const jaExiste = listaLeitura.some(item => item.chave === chave);
+  if (jaExiste) return;
 
-  salvarSacolaStorage();
-  atualizarInterfaceSacola();
+  listaLeitura.push({
+    chave: livro.chave,
+    titulo: livro.titulo,
+    codigos: livro.codigos
+  });
+
+  salvarListaStorage();
+  atualizarInterfaceLista();
   aplicarFiltros();
 }
 
-function alterarQuantidade(chave, delta) {
-  const livro = livrosCatalogo.find(l => l.chave === chave);
-  const index = sacola.findIndex(item => item.chave === chave);
-  if (index === -1) return;
-
-  const novaQtd = sacola[index].quantidade + delta;
-  const maxDisponivel = livro ? livro.disponiveis : 1;
-
-  if (novaQtd <= 0) {
-    sacola.splice(index, 1);
-  } else {
-    sacola[index].quantidade = Math.min(novaQtd, maxDisponivel);
-  }
-
-  salvarSacolaStorage();
-  atualizarInterfaceSacola();
+function removerDaLista(chave) {
+  listaLeitura = listaLeitura.filter(item => item.chave !== chave);
+  salvarListaStorage();
+  atualizarInterfaceLista();
   aplicarFiltros();
 }
 
-function removerDaSacola(chave) {
-  sacola = sacola.filter(item => item.chave !== chave);
-  salvarSacolaStorage();
-  atualizarInterfaceSacola();
+function limparLista() {
+  listaLeitura = [];
+  salvarListaStorage();
+  atualizarInterfaceLista();
   aplicarFiltros();
 }
 
-function limparSacola() {
-  sacola = [];
-  salvarSacolaStorage();
-  atualizarInterfaceSacola();
-  aplicarFiltros();
+function abrirLista() {
+  listaOverlay.classList.add("ativo");
+  listaDrawer.classList.add("ativo");
+  listaDrawer.setAttribute("aria-hidden", "false");
 }
 
-function abrirSacola() {
-  sacolaOverlay.classList.add("ativo");
-  sacolaDrawer.classList.add("ativo");
-  sacolaDrawer.setAttribute("aria-hidden", "false");
+function fecharLista() {
+  listaOverlay.classList.remove("ativo");
+  listaDrawer.classList.remove("ativo");
+  listaDrawer.setAttribute("aria-hidden", "true");
 }
 
-function fecharSacola() {
-  sacolaOverlay.classList.remove("ativo");
-  sacolaDrawer.classList.remove("ativo");
-  sacolaDrawer.setAttribute("aria-hidden", "true");
-}
+function atualizarInterfaceLista() {
+  contadorListaEl.textContent = listaLeitura.length;
 
-function atualizarInterfaceSacola() {
-  const totalItens = sacola.reduce((soma, item) => soma + item.quantidade, 0);
-  contadorSacolaEl.textContent = totalItens;
-
-  if (sacola.length === 0) {
-    sacolaItensEl.innerHTML = `<p class="sacola-vazia">Sua sacola está vazia. Adicione livros disponíveis do catálogo.</p>`;
-    sacolaRodapeEl.classList.add("oculto");
+  if (listaLeitura.length === 0) {
+    listaItensEl.innerHTML = `<p class="lista-vazia">Sua lista de leitura está vazia. Adicione livros disponíveis do catálogo.</p>`;
+    listaRodapeEl.classList.add("oculto");
     return;
   }
 
-  sacolaRodapeEl.classList.remove("oculto");
+  listaRodapeEl.classList.remove("oculto");
 
-  sacolaItensEl.innerHTML = sacola.map(item => {
-    const livroAtual = livrosCatalogo.find(l => l.chave === item.chave);
-    const maxDisponivel = livroAtual ? livroAtual.disponiveis : item.quantidade;
-
-    return `
-      <div class="sacola-item">
-        <div class="sacola-item-topo">
-          <span class="sacola-item-titulo">${escaparHTML(item.titulo)}</span>
-          <button type="button" class="btn-remover-item" data-acao="remover" data-chave="${escaparHTML(item.chave)}">Remover</button>
-        </div>
-        ${item.codigos ? `<div class="sacola-item-sub">Cód: ${escaparHTML(item.codigos)}</div>` : ""}
-        <div class="sacola-qtd-controles">
-          <button type="button" class="btn-qtd" data-acao="diminuir" data-chave="${escaparHTML(item.chave)}" aria-label="Diminuir quantidade">-</button>
-          <span class="qtd-valor">${item.quantidade}</span>
-          <button type="button" class="btn-qtd" data-acao="aumentar" data-chave="${escaparHTML(item.chave)}" ${item.quantidade >= maxDisponivel ? "disabled" : ""} aria-label="Aumentar quantidade">+</button>
-          <span class="qtd-limite">(${maxDisponivel} ${maxDisponivel === 1 ? "disponível" : "disponíveis"})</span>
-        </div>
+  listaItensEl.innerHTML = listaLeitura.map(item => `
+    <div class="lista-item">
+      <div class="lista-item-topo">
+        <span class="lista-item-titulo">${escaparHTML(item.titulo)}</span>
+        <button type="button" class="btn-remover-item" data-acao="remover" data-chave="${escaparHTML(item.chave)}">Remover</button>
       </div>
-    `;
-  }).join("");
+      ${item.codigos ? `<div class="lista-item-sub">Cód: ${escaparHTML(item.codigos)}</div>` : ""}
+    </div>
+  `).join("");
 }
 
 function enviarPedidoWhatsApp() {
-  if (sacola.length === 0) return;
+  if (listaLeitura.length === 0) return;
 
   const nome = document.getElementById("leitor-nome").value.trim();
-  const turma = document.getElementById("leitor-turma").value.trim();
 
-  const listaFormatada = sacola.map((item, idx) => {
+  const listaFormatada = listaLeitura.map((item, idx) => {
     const codTexto = item.codigos ? ` (Cód: ${item.codigos})` : "";
-    const qtdTexto = item.quantidade > 1 ? ` — ${item.quantidade} unidades` : "";
-    return `${idx + 1}. *${item.titulo}*${codTexto}${qtdTexto}`;
+    return `${idx + 1}. *${item.titulo}*${codTexto}`;
   }).join("\n");
 
-  let mensagem = `Olá! Vi no catálogo online e gostaria de solicitar o empréstimo dos seguintes livros:\n\n${listaFormatada}`;
+  let mensagem = `Olá! Vi no catálogo online e gostaria de solicitar o empréstimo da minha lista de leitura:\n\n${listaFormatada}`;
 
-  if (nome || turma) {
-    mensagem += "\n";
-    if (nome) mensagem += `\n*Nome:* ${nome}`;
-    if (turma) mensagem += `\n*Turma:* ${turma}`;
+  if (nome) {
+    mensagem += `\n\n*Nome:* ${nome}`;
   }
 
   const url = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(mensagem)}`;
@@ -344,7 +309,7 @@ function renderizarLivros(livros) {
     const classeBadge = disponivel ? "disponivel" : "emprestado";
     const classeCard = disponivel ? "" : "indisponivel";
 
-    const itemNaSacola = sacola.find(item => item.chave === livro.chave);
+    const estaNaLista = listaLeitura.some(item => item.chave === livro.chave);
 
     const textoDisp = `${livro.disponiveis} ${livro.disponiveis === 1 ? "disponível" : "disponíveis"}`;
     const textoEmp = `${livro.emprestados} ${livro.emprestados === 1 ? "emprestado" : "emprestados"}`;
@@ -356,10 +321,10 @@ function renderizarLivros(livros) {
     let botaoAcao = "";
     if (!disponivel) {
       botaoAcao = `<span class="btn-acao btn-indisponivel">Todas as unidades emprestadas</span>`;
-    } else if (itemNaSacola) {
-      botaoAcao = `<button type="button" class="btn-acao btn-na-sacola" data-acao="abrir-sacola" data-chave="${escaparHTML(livro.chave)}">✓ Na sacola (${itemNaSacola.quantidade}) — Ver sacola</button>`;
+    } else if (estaNaLista) {
+      botaoAcao = `<button type="button" class="btn-acao btn-na-lista" data-acao="abrir-lista" data-chave="${escaparHTML(livro.chave)}">✓ Na sua lista de leitura</button>`;
     } else {
-      botaoAcao = `<button type="button" class="btn-acao btn-adicionar" data-acao="adicionar" data-chave="${escaparHTML(livro.chave)}">+ Adicionar à sacola</button>`;
+      botaoAcao = `<button type="button" class="btn-acao btn-adicionar" data-acao="adicionar" data-chave="${escaparHTML(livro.chave)}">+ Adicionar à lista</button>`;
     }
 
     return `
