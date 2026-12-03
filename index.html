@@ -10,7 +10,7 @@
   <header class="topo">
     <div class="container">
       <h1>📚 Catálogo da Biblioteca</h1>
-      <p>Consulte os exemplares do nosso acervo e monte sua sacola de empréstimo</p>
+      <p>Consulte os exemplares do nosso acervo e monte sua lista de leitura</p>
     </div>
   </header>
 
@@ -48,37 +48,36 @@
     </section>
   </main>
 
-  <!-- Botão flutuante da sacola -->
-  <button type="button" id="btn-abrir-sacola" class="btn-sacola-flutuante" aria-label="Abrir sacola de empréstimos">
-    <span>🛍️ Sacola</span>
-    <span id="contador-sacola" class="contador-sacola">0</span>
+  <!-- Botão flutuante da lista de leitura -->
+  <button type="button" id="btn-abrir-lista" class="btn-lista-flutuante" aria-label="Abrir sua lista de leitura">
+    <span>📖 Lista de Leitura</span>
+    <span id="contador-lista" class="contador-lista">0</span>
   </button>
 
-  <!-- Fundo escuro ao abrir a sacola -->
-  <div id="sacola-overlay" class="sacola-overlay"></div>
+  <!-- Fundo escuro ao abrir a gaveta -->
+  <div id="lista-overlay" class="lista-overlay"></div>
 
-  <!-- Gaveta lateral da sacola -->
-  <aside id="sacola-drawer" class="sacola-drawer" aria-label="Sacola de empréstimos" aria-hidden="true">
-    <div class="sacola-cabecalho">
-      <h2>🛍️ Minha Sacola</h2>
-      <button type="button" id="btn-fechar-sacola" class="btn-fechar-sacola" aria-label="Fechar sacola">&times;</button>
+  <!-- Gaveta lateral da lista de leitura -->
+  <aside id="lista-drawer" class="lista-drawer" aria-label="Sua lista de leitura" aria-hidden="true">
+    <div class="lista-cabecalho">
+      <h2>📖 Sua lista de leitura</h2>
+      <button type="button" id="btn-fechar-lista" class="btn-fechar-lista" aria-label="Fechar lista de leitura">&times;</button>
     </div>
 
-    <div id="sacola-itens" class="sacola-itens">
-      <p class="sacola-vazia">Sua sacola está vazia. Adicione livros disponíveis do catálogo.</p>
+    <div id="lista-itens" class="lista-itens">
+      <p class="lista-vazia">Sua lista de leitura está vazia. Adicione livros disponíveis do catálogo.</p>
     </div>
 
-    <div id="sacola-rodape" class="sacola-rodape oculto">
-      <div class="sacola-identificacao">
+    <div id="lista-rodape" class="lista-rodape oculto">
+      <div class="lista-identificacao">
         <input type="text" id="leitor-nome" placeholder="Seu nome (opcional)">
-        <input type="text" id="leitor-turma" placeholder="Turma / Série (opcional)">
       </div>
 
       <button type="button" id="btn-enviar-whatsapp" class="btn-acao btn-whatsapp">
         Solicitar livros via WhatsApp
       </button>
-      <button type="button" id="btn-limpar-sacola" class="btn-limpar-sacola">
-        Limpar sacola
+      <button type="button" id="btn-limpar-lista" class="btn-limpar-lista">
+        Limpar lista
       </button>
     </div>
   </aside>
