@@ -1,13 +1,18 @@
 const API_URL = "https://script.google.com/a/macros/escola.pr.gov.br/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
 const WHATSAPP_NUMERO = "554133401607";
 const STORAGE_KEY = "biblioteca_lista_leitura_v1";
+const CAPAS_STORAGE_KEY = "biblioteca_capas_cache_v1";
 
 let todosExemplares = [];
 let livrosCatalogo = [];
 let listaLeitura = carregarListaStorage();
 
-// Cache em memória das URLs de capa por ISBN (evita requisições repetidas ao filtrar)
-const cacheCapas = new Map();
+// Cache de capas: carrega URLs válidas salvas no navegador
+const cacheCapas = carregarCapasStorage();
+const filaCapas = [];
+const buscasEmAndamento = new Set();
+let workersAtivos = 0;
+const MAX_WORKERS_CAPA = 3;
 
 const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
@@ -32,37 +37,6 @@ btnFecharLista.addEventListener("click", fecharLista);
 listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
 btnLimparLista.addEventListener("click", limparLista);
-
-// Salva no cache quando a capa carrega com sucesso
-listaEl.addEventListener("load", (evento) => {
-  const img = evento.target;
-  if (img.tagName !== "IMG" || !img.dataset.isbn) return;
-  cacheCapas.set(img.dataset.isbn, img.src);
-}, true);
-
-// Fallback automático: Open Library -> Google Books -> Capa padrão
-listaEl.addEventListener("error", async (evento) => {
-  const img = evento.target;
-  if (img.tagName !== "IMG" || !img.dataset.isbn) return;
-
-  const isbn = img.dataset.isbn;
-  const tentativa = img.dataset.tentativa || "openlibrary";
-
-  if (tentativa === "openlibrary") {
-    img.dataset.tentativa = "googlebooks";
-    const urlGoogle = await buscarCapaGoogleBooks(isbn);
-
-    if (urlGoogle) {
-      cacheCapas.set(isbn, urlGoogle);
-      img.src = urlGoogle;
-      return;
-    }
-  }
-
-  // Se nenhuma base tiver a capa, ativa a capa ilustrada padrão
-  cacheCapas.set(isbn, "SEM_CAPA");
-  exibirPlaceholderCapa(img);
-}, true);
 
 // Delegação de cliques nos cards de livros
 listaEl.addEventListener("click", (evento) => {
@@ -92,30 +66,172 @@ listaItensEl.addEventListener("click", (evento) => {
   }
 });
 
-async function buscarCapaGoogleBooks(isbn) {
+function carregarCapasStorage() {
   try {
-    const resposta = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}`);
+    const salvo = localStorage.getItem(CAPAS_STORAGE_KEY);
+    const objeto = salvo ? JSON.parse(salvo) : {};
+    return new Map(Object.entries(objeto));
+  } catch {
+    return new Map();
+  }
+}
+
+function salvarCapaStorage(chave, url) {
+  cacheCapas.set(chave, url);
+  if (!url || url === "SEM_CAPA") return;
+
+  try {
+    const paraSalvar = {};
+    cacheCapas.forEach((valor, k) => {
+      if (valor && valor !== "SEM_CAPA") {
+        paraSalvar[k] = valor;
+      }
+    });
+    localStorage.setItem(CAPAS_STORAGE_KEY, JSON.stringify(paraSalvar));
+  } catch {
+    // Ignora se o armazenamento local estiver cheio
+  }
+}
+
+function enfileirarBuscaCapa(livro) {
+  if (cacheCapas.has(livro.chave) || buscasEmAndamento.has(livro.chave)) return;
+  if (filaCapas.some(item => item.chave === livro.chave)) return;
+
+  filaCapas.push(livro);
+  processarFilaCapas();
+}
+
+function processarFilaCapas() {
+  while (workersAtivos < MAX_WORKERS_CAPA && filaCapas.length > 0) {
+    const livro = filaCapas.shift();
+    if (cacheCapas.has(livro.chave) || buscasEmAndamento.has(livro.chave)) continue;
+
+    workersAtivos += 1;
+    buscasEmAndamento.add(livro.chave);
+
+    descobrirCapaLivro(livro)
+      .then((urlEncontrada) => {
+        if (urlEncontrada) {
+          salvarCapaStorage(livro.chave, urlEncontrada);
+          aplicarCapaNoCard(livro.chave, livro.titulo, urlEncontrada);
+        } else {
+          cacheCapas.set(livro.chave, "SEM_CAPA");
+        }
+      })
+      .finally(() => {
+        buscasEmAndamento.delete(livro.chave);
+        workersAtivos -= 1;
+        setTimeout(processarFilaCapas, 180);
+      });
+  }
+}
+
+async function descobrirCapaLivro(livro) {
+  // 1. Tenta Open Library pelo ISBN
+  if (livro.isbnPrincipal) {
+    const urlOpenLibrary = `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(livro.isbnPrincipal)}-M.jpg?default=false`;
+    const valida = await testarCarregamentoImagem(urlOpenLibrary);
+    if (valida) return urlOpenLibrary;
+
+    // 2. Tenta Google Books pelo ISBN
+    const urlGoogleIsbn = await buscarGoogleBooks(`isbn:${encodeURIComponent(livro.isbnPrincipal)}`, null);
+    if (urlGoogleIsbn) return urlGoogleIsbn;
+  }
+
+  // 3. Fallback: busca pelo título no Google Books (útil para livros sem ISBN ou edições diferentes)
+  const tituloLimpo = limparTituloParaBusca(livro.titulo);
+  if (tituloLimpo.length >= 3) {
+    const urlGoogleTitulo = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, livro.titulo);
+    if (urlGoogleTitulo) return urlGoogleTitulo;
+  }
+
+  return null;
+}
+
+function testarCarregamentoImagem(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth > 1);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
+
+async function buscarGoogleBooks(query, tituloOriginalParaValidar) {
+  try {
+    const resposta = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=3`);
     if (!resposta.ok) return null;
 
     const dados = await resposta.json();
-    const links = dados.items?.[0]?.volumeInfo?.imageLinks;
-    const urlBruta = links?.thumbnail || links?.smallThumbnail;
+    if (!Array.isArray(dados.items)) return null;
 
-    return urlBruta ? urlBruta.replace(/^http:\/\//i, "https://") : null;
+    for (const item of dados.items) {
+      const info = item.volumeInfo;
+      const links = info?.imageLinks;
+      const urlBruta = links?.thumbnail || links?.smallThumbnail;
+      if (!urlBruta) continue;
+
+      if (tituloOriginalParaValidar && !tituloCompativel(tituloOriginalParaValidar, info.title || "")) {
+        continue;
+      }
+
+      return urlBruta
+        .replace(/^http:\/\//i, "https://")
+        .replace("&edge=curl", "");
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function exibirPlaceholderCapa(img) {
-  const container = img.closest(".capa-container");
-  if (!container) return;
+function limparTituloParaBusca(titulo) {
+  return String(titulo || "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b(vol\.?|volume|ed\.?|edição)\s*\d+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-  img.style.display = "none";
-  const placeholder = container.querySelector(".capa-placeholder");
-  if (placeholder) {
-    placeholder.classList.remove("oculto");
-  }
+function tituloCompativel(tituloOriginal, tituloRetornado) {
+  const stopWords = new Set(["o", "a", "os", "as", "de", "do", "da", "dos", "das", "e", "em", "um", "uma", "para", "com", "por"]);
+
+  const extrairPalavras = (txt) => normalizarTexto(txt)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(p => p.length >= 3 && !stopWords.has(p));
+
+  const palavrasOrig = extrairPalavras(tituloOriginal);
+  const palavrasRet = new Set(extrairPalavras(tituloRetornado));
+
+  if (palavrasOrig.length === 0 || palavrasRet.size === 0) return false;
+
+  const coincidencias = palavrasOrig.filter(p => palavrasRet.has(p)).length;
+  return (coincidencias / palavrasOrig.length) >= 0.6;
+}
+
+function aplicarCapaNoCard(chave, titulo, url) {
+  const containers = document.querySelectorAll(".capa-container");
+  containers.forEach((container) => {
+    if (container.dataset.chave !== chave) return;
+
+    const placeholder = container.querySelector(".capa-placeholder");
+    if (placeholder) placeholder.classList.add("oculto");
+
+    let img = container.querySelector("img.capa-img");
+    if (!img) {
+      img = document.createElement("img");
+      img.className = "capa-img";
+      img.alt = `Capa de ${titulo}`;
+      img.loading = "lazy";
+      img.onerror = () => {
+        img.style.display = "none";
+        if (placeholder) placeholder.classList.remove("oculto");
+      };
+      container.prepend(img);
+    }
+    img.src = url;
+  });
 }
 
 function extrairIsbnValido(isbnBruto) {
@@ -385,22 +501,21 @@ function escaparHTML(texto) {
 }
 
 function gerarHtmlCapa(livro) {
-  const isbn = livro.isbnPrincipal;
-  const statusCache = isbn ? cacheCapas.get(isbn) : "SEM_CAPA";
-  const mostrarSomentePlaceholder = !isbn || statusCache === "SEM_CAPA";
+  const urlCache = cacheCapas.get(livro.chave);
+  const temUrlValida = urlCache && urlCache !== "SEM_CAPA";
 
-  const urlInicial = !mostrarSomentePlaceholder
-    ? (statusCache || `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-M.jpg?default=false`)
+  if (!cacheCapas.has(livro.chave)) {
+    enfileirarBuscaCapa(livro);
+  }
+
+  const imgHtml = temUrlValida
+    ? `<img class="capa-img" src="${escaparHTML(urlCache)}" alt="Capa de ${escaparHTML(livro.titulo)}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('oculto');">`
     : "";
 
-  const imgHtml = !mostrarSomentePlaceholder
-    ? `<img class="capa-img" src="${escaparHTML(urlInicial)}" data-isbn="${escaparHTML(isbn)}" data-tentativa="openlibrary" alt="Capa de ${escaparHTML(livro.titulo)}" loading="lazy">`
-    : "";
-
-  const classePlaceholder = mostrarSomentePlaceholder ? "capa-placeholder" : "capa-placeholder oculto";
+  const classePlaceholder = temUrlValida ? "capa-placeholder oculto" : "capa-placeholder";
 
   return `
-    <div class="capa-container">
+    <div class="capa-container" data-chave="${escaparHTML(livro.chave)}">
       ${imgHtml}
       <div class="${classePlaceholder}">
         <span class="capa-placeholder-icone">📘</span>
