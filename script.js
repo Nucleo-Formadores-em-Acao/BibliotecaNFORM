@@ -18,6 +18,9 @@ const listaEl = document.getElementById("lista-livros");
 const buscaEl = document.getElementById("campo-busca");
 const statusEl = document.getElementById("filtro-status");
 
+const pillDisponiveisEl = document.getElementById("pill-disponiveis");
+const pillEmprestadosEl = document.getElementById("pill-emprestados");
+
 const btnAbrirLista = document.getElementById("btn-abrir-lista");
 const btnFecharLista = document.getElementById("btn-fechar-lista");
 const listaOverlay = document.getElementById("lista-overlay");
@@ -28,11 +31,27 @@ const contadorListaEl = document.getElementById("contador-lista");
 const btnEnviarWhatsApp = document.getElementById("btn-enviar-whatsapp");
 const btnLimparLista = document.getElementById("btn-limpar-lista");
 
-document.addEventListener("DOMContentLoaded", carregarCatalogo);
-buscaEl.addEventListener("input", aplicarFiltros);
-statusEl.addEventListener("change", aplicarFiltros);
+document.addEventListener("DOMContentLoaded", () => {
+  configurarBotaoArrastavel();
+  carregarCatalogo();
+});
 
-btnAbrirLista.addEventListener("click", abrirLista);
+buscaEl.addEventListener("input", aplicarFiltros);
+statusEl.addEventListener("change", () => {
+  sincronizarPillsResumo();
+  aplicarFiltros();
+});
+
+// Clique nas pílulas do painel dinâmico alterna o filtro de status
+[pillDisponiveisEl, pillEmprestadosEl].forEach((pill) => {
+  pill.addEventListener("click", () => {
+    const alvo = pill.getAttribute("data-status-filtro");
+    statusEl.value = statusEl.value === alvo ? "todos" : alvo;
+    sincronizarPillsResumo();
+    aplicarFiltros();
+  });
+});
+
 btnFecharLista.addEventListener("click", fecharLista);
 listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
@@ -42,7 +61,7 @@ document.addEventListener("keydown", (evento) => {
   if (evento.key === "Escape") fecharLista();
 });
 
-// Delegação de cliques nos cards de livros (apenas adiciona ou remove, sem abrir a gaveta)
+// Delegação de cliques nos cards de livros (adiciona ou remove sem abrir a gaveta)
 listaEl.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-acao]");
   if (!botao) return;
@@ -69,6 +88,106 @@ listaItensEl.addEventListener("click", (evento) => {
     removerDaLista(chave);
   }
 });
+
+// === CONTROLE DO BOTÃO FLUTUANTE ARRASTÁVEL (MOUSE E TOQUE) ===
+function configurarBotaoArrastavel() {
+  const MARGEM = 12;
+  const LIMITE_ARRASTO = 6;
+
+  let arrastando = false;
+  let moveu = false;
+  let ignorarProximoClique = false;
+  let inicioX = 0;
+  let inicioY = 0;
+  let offsetX = 0;
+  let offsetY = 0;
+  let foiReposicionado = false;
+
+  function limitarNaTela(x, y) {
+    const largura = btnAbrirLista.offsetWidth;
+    const altura = btnAbrirLista.offsetHeight;
+    const maxX = Math.max(MARGEM, window.innerWidth - largura - MARGEM);
+    const maxY = Math.max(MARGEM, window.innerHeight - altura - MARGEM);
+
+    return {
+      x: Math.min(Math.max(MARGEM, x), maxX),
+      y: Math.min(Math.max(MARGEM, y), maxY)
+    };
+  }
+
+  btnAbrirLista.addEventListener("pointerdown", (evento) => {
+    if (evento.button !== 0 && evento.pointerType === "mouse") return;
+
+    const rect = btnAbrirLista.getBoundingClientRect();
+    arrastando = true;
+    moveu = false;
+    inicioX = evento.clientX;
+    inicioY = evento.clientY;
+    offsetX = evento.clientX - rect.left;
+    offsetY = evento.clientY - rect.top;
+
+    btnAbrirLista.setPointerCapture(evento.pointerId);
+  });
+
+  btnAbrirLista.addEventListener("pointermove", (evento) => {
+    if (!arrastando) return;
+
+    const dx = evento.clientX - inicioX;
+    const dy = evento.clientY - inicioY;
+
+    if (!moveu && Math.hypot(dx, dy) > LIMITE_ARRASTO) {
+      moveu = true;
+      foiReposicionado = true;
+      btnAbrirLista.classList.add("arrastando");
+    }
+
+    if (!moveu) return;
+
+    const pos = limitarNaTela(evento.clientX - offsetX, evento.clientY - offsetY);
+    btnAbrirLista.style.left = `${pos.x}px`;
+    btnAbrirLista.style.top = `${pos.y}px`;
+    btnAbrirLista.style.right = "auto";
+    btnAbrirLista.style.bottom = "auto";
+  });
+
+  function finalizarArrasto(evento) {
+    if (!arrastando) return;
+    arrastando = false;
+
+    if (btnAbrirLista.hasPointerCapture(evento.pointerId)) {
+      btnAbrirLista.releasePointerCapture(evento.pointerId);
+    }
+
+    btnAbrirLista.classList.remove("arrastando");
+
+    if (moveu) {
+      ignorarProximoClique = true;
+      setTimeout(() => {
+        ignorarProximoClique = false;
+      }, 60);
+    }
+  }
+
+  btnAbrirLista.addEventListener("pointerup", finalizarArrasto);
+  btnAbrirLista.addEventListener("pointercancel", finalizarArrasto);
+
+  btnAbrirLista.addEventListener("click", () => {
+    if (ignorarProximoClique) {
+      ignorarProximoClique = false;
+      return;
+    }
+    abrirLista();
+  });
+
+  // Mantém o botão visível se a janela for redimensionada após o usuário movê-lo
+  window.addEventListener("resize", () => {
+    if (!foiReposicionado) return;
+    const rect = btnAbrirLista.getBoundingClientRect();
+    const pos = limitarNaTela(rect.left, rect.top);
+    btnAbrirLista.style.left = `${pos.x}px`;
+    btnAbrirLista.style.top = `${pos.y}px`;
+  });
+}
 
 function destacarBotaoLista() {
   btnAbrirLista.classList.remove("pulso");
@@ -140,11 +259,9 @@ async function descobrirCapaLivro(livro) {
   const tituloLimpo = limparTituloParaBusca(livro.titulo);
   if (tituloLimpo.length < 2) return null;
 
-  // 1. Prioriza edições em português pelo título
   const urlPt = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, true);
   if (urlPt) return urlPt;
 
-  // 2. Fallback sem filtro de idioma
   const urlGeral = await buscarGoogleBooks(`intitle:${encodeURIComponent(tituloLimpo)}`, tituloLimpo, false);
   if (urlGeral) return urlGeral;
 
@@ -269,9 +386,11 @@ async function carregarCatalogo() {
     sincronizarListaComEstoque();
     atualizarContadores(todosExemplares);
     atualizarInterfaceLista();
+    sincronizarPillsResumo();
     aplicarFiltros();
   } catch (erro) {
     console.error("Erro ao carregar acervo:", erro);
+    document.getElementById("resumo-percentual").textContent = "Indisponível";
     listaEl.innerHTML = `
       <div class="mensagem-estado">
         <strong>Não foi possível carregar o acervo no momento.</strong><br>
@@ -281,12 +400,56 @@ async function carregarCatalogo() {
   }
 }
 
+function animarNumero(elemento, valorFinal, duracao = 650) {
+  const inicio = performance.now();
+
+  function passo(agora) {
+    const progresso = Math.min((agora - inicio) / duracao, 1);
+    const suavizado = 1 - Math.pow(1 - progresso, 3);
+    elemento.textContent = Math.round(valorFinal * suavizado);
+    if (progresso < 1) {
+      requestAnimationFrame(passo);
+    }
+  }
+
+  requestAnimationFrame(passo);
+}
+
 function atualizarContadores(exemplares) {
   const disponiveis = exemplares.filter(l => l.status === "Disponível").length;
   const emprestados = exemplares.filter(l => l.status === "Emprestado").length;
+  const total = disponiveis + emprestados;
 
-  document.getElementById("total-disponiveis").textContent = disponiveis;
-  document.getElementById("total-emprestados").textContent = emprestados;
+  const pctDisp = total > 0 ? Math.round((disponiveis / total) * 100) : 0;
+  const pctEmp = total > 0 ? 100 - pctDisp : 0;
+
+  animarNumero(document.getElementById("total-disponiveis"), disponiveis);
+  animarNumero(document.getElementById("total-emprestados"), emprestados);
+
+  document.getElementById("pct-disponiveis").textContent = `(${pctDisp}%)`;
+  document.getElementById("pct-emprestados").textContent = `(${pctEmp}%)`;
+  document.getElementById("resumo-percentual").textContent = `${pctDisp}% livre para empréstimo`;
+
+  const barraProgresso = document.getElementById("barra-progresso");
+  barraProgresso.setAttribute("aria-valuenow", String(pctDisp));
+
+  requestAnimationFrame(() => {
+    document.getElementById("barra-disponiveis").style.width = `${pctDisp}%`;
+    document.getElementById("barra-emprestados").style.width = `${pctEmp}%`;
+  });
+}
+
+function sincronizarPillsResumo() {
+  const atual = statusEl.value;
+
+  const dispAtivo = atual === "Disponível";
+  const empAtivo = atual === "Emprestado";
+
+  pillDisponiveisEl.classList.toggle("ativo", dispAtivo);
+  pillDisponiveisEl.setAttribute("aria-pressed", String(dispAtivo));
+
+  pillEmprestadosEl.classList.toggle("ativo", empAtivo);
+  pillEmprestadosEl.setAttribute("aria-pressed", String(empAtivo));
 }
 
 function normalizarTexto(texto) {
