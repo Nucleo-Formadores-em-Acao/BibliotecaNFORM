@@ -7,34 +7,43 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Barra superior fixa com o botão da Lista de Leitura sempre visível -->
-  <nav class="barra-topo" aria-label="Navegação principal">
-    <div class="container barra-topo-conteudo">
-      <span class="marca-biblioteca">📚 Biblioteca</span>
-      <button type="button" id="btn-abrir-lista" class="btn-lista-topo" aria-label="Abrir sua lista de leitura">
-        <span>📖 Lista de Leitura</span>
-        <span id="contador-lista" class="contador-lista">0</span>
-      </button>
-    </div>
-  </nav>
-
   <header class="topo">
     <div class="container">
-      <h1>Catálogo da Biblioteca</h1>
+      <h1> Catálogo da Biblioteca</h1>
       <p>Consulte os exemplares do nosso acervo e monte sua lista de leitura</p>
     </div>
   </header>
 
   <main class="container">
-    <!-- Resumo do acervo -->
-    <section class="resumo" aria-label="Resumo do acervo">
-      <div class="card-resumo disponivel">
-        <span class="numero" id="total-disponiveis">-</span>
-        <span class="rotulo">Disponíveis</span>
+    <!-- Painel dinâmico de disponibilidade do acervo -->
+    <section class="resumo-dinamico" aria-label="Disponibilidade do acervo em tempo real">
+      <div class="resumo-cabecalho">
+        <span class="status-tempo-real">
+          <span class="ponto-pulso" aria-hidden="true"></span>
+          Disponibilidade do acervo
+        </span>
+        <span id="resumo-percentual" class="resumo-percentual">Carregando...</span>
       </div>
-      <div class="card-resumo emprestado">
-        <span class="numero" id="total-emprestados">-</span>
-        <span class="rotulo">Emprestados</span>
+
+      <div class="barra-progresso" role="progressbar" aria-label="Proporção de livros disponíveis e emprestados" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="barra-progresso">
+        <div id="barra-disponiveis" class="barra-fatia disp" style="width: 0%;"></div>
+        <div id="barra-emprestados" class="barra-fatia emp" style="width: 0%;"></div>
+      </div>
+
+      <div class="resumo-controles">
+        <button type="button" id="pill-disponiveis" class="resumo-pill disp" data-status-filtro="Disponível" aria-pressed="false">
+          <span class="pill-indicador"></span>
+          <span class="pill-rotulo">Disponíveis</span>
+          <strong id="total-disponiveis" class="pill-numero">0</strong>
+          <span id="pct-disponiveis" class="pill-pct">(0%)</span>
+        </button>
+
+        <button type="button" id="pill-emprestados" class="resumo-pill emp" data-status-filtro="Emprestado" aria-pressed="false">
+          <span class="pill-indicador"></span>
+          <span class="pill-rotulo">Emprestados</span>
+          <strong id="total-emprestados" class="pill-numero">0</strong>
+          <span id="pct-emprestados" class="pill-pct">(0%)</span>
+        </button>
       </div>
     </section>
 
@@ -58,6 +67,26 @@
       <div class="mensagem-estado">Carregando acervo da biblioteca...</div>
     </section>
   </main>
+
+  <!-- Botão flutuante e arrastável da Lista de Leitura (inicia no canto inferior direito) -->
+  <button
+    type="button"
+    id="btn-abrir-lista"
+    class="btn-lista-flutuante"
+    aria-label="Abrir sua lista de leitura (arraste para mover)"
+    title="Clique para abrir ou arraste para mover"
+  >
+    <svg class="icone-arrastar" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="3.5" r="1.3"/>
+      <circle cx="11" cy="3.5" r="1.3"/>
+      <circle cx="5" cy="8" r="1.3"/>
+      <circle cx="11" cy="8" r="1.3"/>
+      <circle cx="5" cy="12.5" r="1.3"/>
+      <circle cx="11" cy="12.5" r="1.3"/>
+    </svg>
+    <span>📖 Lista de Leitura</span>
+    <span id="contador-lista" class="contador-lista">0</span>
+  </button>
 
   <!-- Fundo escuro ao abrir a gaveta -->
   <div id="lista-overlay" class="lista-overlay"></div>
