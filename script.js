@@ -38,7 +38,11 @@ listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
 btnLimparLista.addEventListener("click", limparLista);
 
-// Delegação de cliques nos cards de livros
+document.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape") fecharLista();
+});
+
+// Delegação de cliques nos cards de livros (apenas adiciona ou remove, sem abrir a gaveta)
 listaEl.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-acao]");
   if (!botao) return;
@@ -48,8 +52,8 @@ listaEl.addEventListener("click", (evento) => {
 
   if (acao === "adicionar") {
     adicionarNaLista(chave);
-  } else if (acao === "abrir-lista") {
-    abrirLista();
+  } else if (acao === "remover-card") {
+    removerDaLista(chave);
   }
 });
 
@@ -65,6 +69,12 @@ listaItensEl.addEventListener("click", (evento) => {
     removerDaLista(chave);
   }
 });
+
+function destacarBotaoLista() {
+  btnAbrirLista.classList.remove("pulso");
+  void btnAbrirLista.offsetWidth;
+  btnAbrirLista.classList.add("pulso");
+}
 
 function carregarCapasStorage() {
   try {
@@ -372,6 +382,7 @@ function adicionarNaLista(chave) {
 
   salvarListaStorage();
   atualizarInterfaceLista();
+  destacarBotaoLista();
   aplicarFiltros();
 }
 
@@ -487,26 +498,22 @@ function gerarHashTitulo(texto) {
 
 function obterArteSvgCapa(indice) {
   const padroes = [
-    // 0: Arcos editoriais modernos
     `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
       <path d="M24 240 V110 A56 56 0 0 1 136 110 V240" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.28"/>
       <path d="M40 240 V116 A40 40 0 0 1 120 116 V240" fill="none" stroke="currentColor" stroke-width="1" opacity="0.18"/>
       <circle cx="80" cy="48" r="14" fill="currentColor" opacity="0.14"/>
     </svg>`,
-    // 1: Círculos concêntricos minimalistas
     `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
       <circle cx="132" cy="42" r="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.22"/>
       <circle cx="132" cy="42" r="34" fill="currentColor" opacity="0.09"/>
       <circle cx="28" cy="204" r="46" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.2"/>
     </svg>`,
-    // 2: Moldura clássica com ornamentos nos cantos
     `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
       <rect x="14" y="14" width="132" height="212" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.32"/>
       <rect x="20" y="20" width="120" height="200" rx="2" fill="none" stroke="currentColor" stroke-width="0.7" opacity="0.2"/>
       <polygon points="80,28 84,33 80,38 76,33" fill="currentColor" opacity="0.45"/>
       <polygon points="80,202 84,207 80,212 76,207" fill="currentColor" opacity="0.45"/>
     </svg>`,
-    // 3: Ondas diagonais contemporâneas
     `<svg class="capa-svg-arte" viewBox="0 0 160 240" aria-hidden="true">
       <path d="M-10 190 Q45 145 95 185 T175 165" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.26"/>
       <path d="M-10 212 Q55 168 105 205 T175 188" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.18"/>
@@ -579,7 +586,7 @@ function renderizarLivros(livros) {
     if (!disponivel) {
       botaoAcao = `<span class="btn-acao btn-indisponivel">Todas as unidades emprestadas</span>`;
     } else if (estaNaLista) {
-      botaoAcao = `<button type="button" class="btn-acao btn-na-lista" data-acao="abrir-lista" data-chave="${escaparHTML(livro.chave)}">✓ Na sua lista de leitura</button>`;
+      botaoAcao = `<button type="button" class="btn-acao btn-na-lista" data-acao="remover-card" data-chave="${escaparHTML(livro.chave)}">✓ Na lista (remover)</button>`;
     } else {
       botaoAcao = `<button type="button" class="btn-acao btn-adicionar" data-acao="adicionar" data-chave="${escaparHTML(livro.chave)}">+ Adicionar à lista</button>`;
     }
