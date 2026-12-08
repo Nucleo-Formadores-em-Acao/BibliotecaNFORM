@@ -7,9 +7,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Barra superior fixa com o botão da Lista de Leitura sempre visível -->
+  <nav class="barra-topo" aria-label="Navegação principal">
+    <div class="container barra-topo-conteudo">
+      <span class="marca-biblioteca">📚 Biblioteca</span>
+      <button type="button" id="btn-abrir-lista" class="btn-lista-topo" aria-label="Abrir sua lista de leitura">
+        <span>📖 Lista de Leitura</span>
+        <span id="contador-lista" class="contador-lista">0</span>
+      </button>
+    </div>
+  </nav>
+
   <header class="topo">
     <div class="container">
-      <h1> Catálogo da Biblioteca</h1>
+      <h1>Catálogo da Biblioteca</h1>
       <p>Consulte os exemplares do nosso acervo e monte sua lista de leitura</p>
     </div>
   </header>
@@ -47,12 +58,6 @@
       <div class="mensagem-estado">Carregando acervo da biblioteca...</div>
     </section>
   </main>
-
-  <!-- Botão flutuante da lista de leitura -->
-  <button type="button" id="btn-abrir-lista" class="btn-lista-flutuante" aria-label="Abrir sua lista de leitura">
-    <span>📖 Lista de Leitura</span>
-    <span id="contador-lista" class="contador-lista">0</span>
-  </button>
 
   <!-- Fundo escuro ao abrir a gaveta -->
   <div id="lista-overlay" class="lista-overlay"></div>
