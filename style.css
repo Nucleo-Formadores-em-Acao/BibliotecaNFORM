@@ -16,6 +16,10 @@
   --vermelho-barra: #f4a4a4;
   --vermelho-texto: #991b1b;
 
+  --amber-fundo: #fef3c7;
+  --amber-borda: #fcd34d;
+  --amber-texto: #92400e;
+
   /* Verde exclusivo do botão final do WhatsApp */
   --whatsapp: #16a34a;
   --whatsapp-hover: #15803d;
@@ -48,7 +52,7 @@ body {
   padding: 0 20px;
 }
 
-/* === CABEÇALHO EM AZUL PASTEL (SEM FAIXA BRANCA ACIMA) === */
+/* === CABEÇALHO EM AZUL PASTEL === */
 .topo {
   background: linear-gradient(135deg, var(--azul-pastel-topo-1), var(--azul-pastel-topo-2));
   color: #ffffff;
@@ -223,7 +227,7 @@ main {
   color: var(--cor-texto-suave);
 }
 
-/* === BARRA DE FILTROS PADRONIZADA (MESMO TAMANHO) === */
+/* === BARRA DE FILTROS PADRONIZADA === */
 .filtros {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -286,18 +290,21 @@ main {
   box-shadow: 0 6px 14px rgba(70, 117, 155, 0.12);
 }
 
-/* Estilo cinza fosco para títulos totalmente emprestados */
+/* Estilo cinza fosco para títulos emprestados, mantendo o botão da fila nítido */
 .card-livro.indisponivel {
-  background-color: #e5e7eb;
-  border-color: #d1d5db;
+  background-color: #eceff4;
+  border-color: #d5dce6;
   box-shadow: none;
-  opacity: 0.76;
-  filter: grayscale(40%);
 }
 
 .card-livro.indisponivel:hover {
-  transform: none;
-  box-shadow: none;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(70, 117, 155, 0.08);
+}
+
+.card-livro.indisponivel .capa-container {
+  opacity: 0.78;
+  filter: grayscale(40%);
 }
 
 .card-livro.indisponivel .titulo-livro {
@@ -521,6 +528,12 @@ main {
   color: var(--vermelho-texto);
 }
 
+.tag-contagem.fila {
+  background-color: var(--amber-fundo);
+  color: var(--amber-texto);
+  border: 1px solid var(--amber-borda);
+}
+
 .detalhes-livro {
   list-style: none;
   font-size: 0.84rem;
@@ -552,7 +565,12 @@ main {
   font-family: inherit;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-acao:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .btn-adicionar {
@@ -560,7 +578,7 @@ main {
   color: #ffffff;
 }
 
-.btn-adicionar:hover {
+.btn-adicionar:hover:not(:disabled) {
   background-color: var(--azul-pastel-topo-2);
 }
 
@@ -576,10 +594,16 @@ main {
   border-color: #fca5a5;
 }
 
-.btn-indisponivel {
-  background-color: #d1d5db;
-  color: #6b7280;
-  cursor: not-allowed;
+.btn-espera {
+  background-color: var(--cor-cartao);
+  color: var(--azul-pastel-topo-2);
+  border: 1px solid var(--azul-pastel-borda);
+}
+
+.btn-espera:hover {
+  background-color: var(--azul-pastel-topo-1);
+  color: #ffffff;
+  border-color: var(--azul-pastel-topo-1);
 }
 
 /* Botão WhatsApp (único elemento verde do site) */
@@ -801,6 +825,129 @@ main {
 
 .btn-limpar-lista:hover {
   color: var(--vermelho-texto);
+}
+
+/* === MODAL DA LISTA DE ESPERA === */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.5);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.modal-overlay.ativo {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-espera {
+  width: min(440px, 100%);
+  background-color: var(--cor-cartao);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
+  transform: translateY(12px) scale(0.98);
+  transition: transform 0.2s ease;
+}
+
+.modal-overlay.ativo .modal-espera {
+  transform: translateY(0) scale(1);
+}
+
+.modal-cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, var(--azul-pastel-topo-1), var(--azul-pastel-topo-2));
+  color: #ffffff;
+}
+
+.modal-cabecalho h2 {
+  font-size: 1.1rem;
+}
+
+.modal-corpo {
+  padding: 20px;
+}
+
+.espera-livro-nome {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--cor-texto);
+  margin-bottom: 4px;
+}
+
+.espera-info-fila {
+  font-size: 0.86rem;
+  color: var(--cor-texto-suave);
+  margin-bottom: 16px;
+}
+
+.form-espera {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.campo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.campo-form label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--cor-texto);
+}
+
+.campo-form input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-family: inherit;
+  color: var(--cor-texto);
+}
+
+.campo-form input:focus {
+  outline: 2px solid var(--azul-pastel-foco);
+  border-color: transparent;
+}
+
+.espera-aviso-privacidade {
+  font-size: 0.78rem;
+  color: var(--cor-texto-suave);
+  line-height: 1.4;
+}
+
+.espera-feedback {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.espera-feedback.sucesso {
+  background-color: var(--azul-pastel-fundo);
+  color: var(--azul-pastel-texto);
+  border: 1px solid var(--azul-pastel-borda);
+}
+
+.espera-feedback.erro {
+  background-color: var(--vermelho-fundo);
+  color: var(--vermelho-texto);
+  border: 1px solid #fca5a5;
 }
 
 /* === MENSAGENS DE ESTADO E RODAPÉ === */
