@@ -6,6 +6,8 @@ const CAPAS_STORAGE_KEY = "biblioteca_capas_titulo_v1";
 let todosExemplares = [];
 let livrosCatalogo = [];
 let listaLeitura = carregarListaStorage();
+let contagemFilaEspera = {};
+let livroEsperaAtual = null;
 
 // Cache de capas: carrega URLs válidas salvas no navegador
 const cacheCapas = carregarCapasStorage();
@@ -31,6 +33,18 @@ const contadorListaEl = document.getElementById("contador-lista");
 const btnEnviarWhatsApp = document.getElementById("btn-enviar-whatsapp");
 const btnLimparLista = document.getElementById("btn-limpar-lista");
 
+// Elementos do modal da Lista de Espera
+const esperaOverlay = document.getElementById("espera-overlay");
+const btnFecharEspera = document.getElementById("btn-fechar-espera");
+const esperaTituloLivroEl = document.getElementById("espera-titulo-livro");
+const esperaInfoFilaEl = document.getElementById("espera-info-fila");
+const formEsperaEl = document.getElementById("form-espera");
+const esperaNomeEl = document.getElementById("espera-nome");
+const esperaWhatsappEl = document.getElementById("espera-whatsapp");
+const esperaEmailEl = document.getElementById("espera-email");
+const esperaFeedbackEl = document.getElementById("espera-feedback");
+const btnConfirmarEspera = document.getElementById("btn-confirmar-espera");
+
 document.addEventListener("DOMContentLoaded", () => {
   configurarBotaoArrastavel();
   carregarCatalogo();
@@ -42,7 +56,6 @@ statusEl.addEventListener("change", () => {
   aplicarFiltros();
 });
 
-// Clique nas pílulas do painel dinâmico alterna o filtro de status
 [pillDisponiveisEl, pillEmprestadosEl].forEach((pill) => {
   pill.addEventListener("click", () => {
     const alvo = pill.getAttribute("data-status-filtro");
@@ -57,11 +70,21 @@ listaOverlay.addEventListener("click", fecharLista);
 btnEnviarWhatsApp.addEventListener("click", enviarPedidoWhatsApp);
 btnLimparLista.addEventListener("click", limparLista);
 
+// Eventos do modal de Lista de Espera
+btnFecharEspera.addEventListener("click", fecharModalEspera);
+esperaOverlay.addEventListener("click", (evento) => {
+  if (evento.target === esperaOverlay) fecharModalEspera();
+});
+formEsperaEl.addEventListener("submit", enviarReservaEspera);
+
 document.addEventListener("keydown", (evento) => {
-  if (evento.key === "Escape") fecharLista();
+  if (evento.key === "Escape") {
+    fecharLista();
+    fecharModalEspera();
+  }
 });
 
-// Delegação de cliques nos cards de livros (adiciona ou remove sem abrir a gaveta)
+// Delegação de cliques nos cards de livros
 listaEl.addEventListener("click", (evento) => {
   const botao = evento.target.closest("[data-acao]");
   if (!botao) return;
@@ -73,6 +96,8 @@ listaEl.addEventListener("click", (evento) => {
     adicionarNaLista(chave);
   } else if (acao === "remover-card") {
     removerDaLista(chave);
+  } else if (acao === "entrar-espera") {
+    abrirModalEspera(chave);
   }
 });
 
@@ -179,7 +204,6 @@ function configurarBotaoArrastavel() {
     abrirLista();
   });
 
-  // Mantém o botão visível se a janela for redimensionada após o usuário movê-lo
   window.addEventListener("resize", () => {
     if (!foiReposicionado) return;
     const rect = btnAbrirLista.getBoundingClientRect();
@@ -195,6 +219,103 @@ function destacarBotaoLista() {
   btnAbrirLista.classList.add("pulso");
 }
 
+// === MODAL DA LISTA DE ESPERA ===
+function abrirModalEspera(chave) {
+  const livro = livrosCatalogo.find(l => l.chave === chave);
+  if (!livro) return;
+
+  livroEsperaAtual = livro;
+  const qtdAtual = contagemFilaEspera[livro.chave] || 0;
+
+  esperaTituloLivroEl.textContent = livro.titulo;
+  esperaInfoFilaEl.textContent = qtdAtual === 0
+    ? "Nenhuma pessoa na fila ainda — você será o 1º a ser avisado."
+    : `${qtdAtual} ${qtdAtual === 1 ? "pessoa já está" : "pessoas já estão"} aguardando este livro.`;
+
+  formEsperaEl.reset();
+  esperaFeedbackEl.className = "espera-feedback oculto";
+  esperaFeedbackEl.textContent = "";
+  btnConfirmarEspera.disabled = false;
+  btnConfirmarEspera.textContent = "Confirmar entrada na fila";
+
+  esperaOverlay.classList.add("ativo");
+  esperaOverlay.setAttribute("aria-hidden", "false");
+  setTimeout(() => esperaNomeEl.focus(), 120);
+}
+
+function fecharModalEspera() {
+  esperaOverlay.classList.remove("ativo");
+  esperaOverlay.setAttribute("aria-hidden", "true");
+  livroEsperaAtual = null;
+}
+
+function mostrarFeedbackEspera(tipo, mensagem) {
+  esperaFeedbackEl.className = `espera-feedback ${tipo}`;
+  esperaFeedbackEl.textContent = mensagem;
+}
+
+async function enviarReservaEspera(evento) {
+  evento.preventDefault();
+  if (!livroEsperaAtual) return;
+
+  const nome = esperaNomeEl.value.trim();
+  const whatsapp = esperaWhatsappEl.value.trim();
+  const email = esperaEmailEl.value.trim();
+
+  if (!nome || whatsapp.replace(/\D/g, "").length < 8) {
+    mostrarFeedbackEspera("erro", "Informe seu nome e um WhatsApp com DDD.");
+    return;
+  }
+
+  btnConfirmarEspera.disabled = true;
+  btnConfirmarEspera.textContent = "Registrando...";
+  esperaFeedbackEl.className = "espera-feedback oculto";
+
+  try {
+    const resposta = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        acao: "entrar_fila",
+        titulo: livroEsperaAtual.titulo,
+        nome,
+        whatsapp,
+        email
+      })
+    });
+
+    if (!resposta.ok) {
+      throw new Error(`Erro HTTP: ${resposta.status}`);
+    }
+
+    const dados = await resposta.json();
+
+    if (!dados.sucesso) {
+      mostrarFeedbackEspera("erro", dados.erro || "Não foi possível entrar na fila.");
+      btnConfirmarEspera.disabled = false;
+      btnConfirmarEspera.textContent = "Confirmar entrada na fila";
+      return;
+    }
+
+    contagemFilaEspera[livroEsperaAtual.chave] = dados.totalFila;
+    aplicarFiltros();
+
+    esperaInfoFilaEl.textContent = `Total na fila agora: ${dados.totalFila} ${dados.totalFila === 1 ? "pessoa" : "pessoas"}.`;
+    mostrarFeedbackEspera(
+      "sucesso",
+      `Reserva confirmada! Você está na ${dados.posicao}ª posição da fila. Avisaremos assim que o livro voltar.`
+    );
+    formEsperaEl.reset();
+    btnConfirmarEspera.textContent = "Reserva registrada ✓";
+  } catch (erro) {
+    console.error("Erro ao registrar lista de espera:", erro);
+    mostrarFeedbackEspera("erro", "Falha de conexão ao registrar. Tente novamente em instantes.");
+    btnConfirmarEspera.disabled = false;
+    btnConfirmarEspera.textContent = "Confirmar entrada na fila";
+  }
+}
+
+// === CAPAS DOS LIVROS ===
 function carregarCapasStorage() {
   try {
     const salvo = localStorage.getItem(CAPAS_STORAGE_KEY);
@@ -356,6 +477,7 @@ function aplicarCapaNoCard(chave, titulo, url) {
   });
 }
 
+// === CARREGAMENTO DO ACERVO E DA CONTAGEM DA FILA ===
 function carregarListaStorage() {
   try {
     const salvo = localStorage.getItem(STORAGE_KEY);
@@ -369,18 +491,35 @@ function salvarListaStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(listaLeitura));
 }
 
-async function carregarCatalogo() {
+async function carregarContagemFila() {
   try {
-    const resposta = await fetch(API_URL);
-    if (!resposta.ok) {
-      throw new Error(`Erro HTTP: ${resposta.status}`);
-    }
+    const resposta = await fetch(`${API_URL}?acao=fila`);
+    if (!resposta.ok) return {};
 
     const dados = await resposta.json();
+    return dados && typeof dados.fila === "object" ? dados.fila : {};
+  } catch {
+    return {};
+  }
+}
+
+async function carregarCatalogo() {
+  try {
+    const [respostaCatalogo, mapaFila] = await Promise.all([
+      fetch(API_URL),
+      carregarContagemFila()
+    ]);
+
+    if (!respostaCatalogo.ok) {
+      throw new Error(`Erro HTTP: ${respostaCatalogo.status}`);
+    }
+
+    const dados = await respostaCatalogo.json();
     if (dados.erro) {
       throw new Error(dados.erro);
     }
 
+    contagemFilaEspera = mapaFila;
     todosExemplares = dados;
     livrosCatalogo = agruparPorTitulo(todosExemplares);
     sincronizarListaComEstoque();
@@ -737,9 +876,14 @@ function renderizarLivros(livros) {
     const classeCard = disponivel ? "" : "indisponivel";
 
     const estaNaLista = listaLeitura.some(item => item.chave === livro.chave);
+    const qtdFila = contagemFilaEspera[livro.chave] || 0;
 
     const textoDisp = `${livro.disponiveis} ${livro.disponiveis === 1 ? "disponível" : "disponíveis"}`;
     const textoEmp = `${livro.emprestados} ${livro.emprestados === 1 ? "emprestado" : "emprestados"}`;
+
+    const tagFila = !disponivel && qtdFila > 0
+      ? `<span class="tag-contagem fila">⏳ ${qtdFila} ${qtdFila === 1 ? "pessoa na fila" : "pessoas na fila"}</span>`
+      : "";
 
     const detalheISBN = livro.isbns
       ? `<ul class="detalhes-livro"><li><strong>ISBN:</strong> ${escaparHTML(livro.isbns)}</li></ul>`
@@ -747,7 +891,7 @@ function renderizarLivros(livros) {
 
     let botaoAcao = "";
     if (!disponivel) {
-      botaoAcao = `<span class="btn-acao btn-indisponivel">Todas as unidades emprestadas</span>`;
+      botaoAcao = `<button type="button" class="btn-acao btn-espera" data-acao="entrar-espera" data-chave="${escaparHTML(livro.chave)}">⏳ Entrar na lista de espera</button>`;
     } else if (estaNaLista) {
       botaoAcao = `<button type="button" class="btn-acao btn-na-lista" data-acao="remover-card" data-chave="${escaparHTML(livro.chave)}">✓ Na lista (remover)</button>`;
     } else {
@@ -766,6 +910,7 @@ function renderizarLivros(livros) {
           <div class="contagem-exemplares">
             <span class="tag-contagem disp">${textoDisp}</span>
             <span class="tag-contagem emp">${textoEmp}</span>
+            ${tagFila}
           </div>
           ${detalheISBN}
         </div>
