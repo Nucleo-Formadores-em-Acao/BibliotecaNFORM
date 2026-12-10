@@ -254,6 +254,45 @@ function mostrarFeedbackEspera(tipo, mensagem) {
   esperaFeedbackEl.textContent = mensagem;
 }
 
+async function enviarDadosEspera(payload) {
+  // 1. Tenta enviar via POST primeiro
+  try {
+    const respostaPost = await fetch(API_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+
+    if (respostaPost.ok) {
+      const dadosPost = await respostaPost.json();
+      if (!Array.isArray(dadosPost) && typeof dadosPost.sucesso === "boolean") {
+        return dadosPost;
+      }
+    }
+  } catch (erroPost) {
+    console.warn("Envio via POST indisponível, usando fallback GET:", erroPost);
+  }
+
+  // 2. Fallback automático via GET (mesmo canal já funcional do catálogo)
+  const params = new URLSearchParams(payload);
+  const respostaGet = await fetch(`${API_URL}?${params.toString()}`, {
+    method: "GET",
+    redirect: "follow"
+  });
+
+  if (!respostaGet.ok) {
+    throw new Error(`Erro HTTP: ${respostaGet.status}`);
+  }
+
+  const dadosGet = await respostaGet.json();
+  if (Array.isArray(dadosGet) || typeof dadosGet.sucesso !== "boolean") {
+    throw new Error("VERSAO_ANTIGA");
+  }
+
+  return dadosGet;
+}
+
 async function enviarReservaEspera(evento) {
   evento.preventDefault();
   if (!livroEsperaAtual) return;
@@ -272,23 +311,13 @@ async function enviarReservaEspera(evento) {
   esperaFeedbackEl.className = "espera-feedback oculto";
 
   try {
-    const resposta = await fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({
-        acao: "entrar_fila",
-        titulo: livroEsperaAtual.titulo,
-        nome,
-        whatsapp,
-        email
-      })
+    const dados = await enviarDadosEspera({
+      acao: "entrar_fila",
+      titulo: livroEsperaAtual.titulo,
+      nome,
+      whatsapp,
+      email
     });
-
-    if (!resposta.ok) {
-      throw new Error(`Erro HTTP: ${resposta.status}`);
-    }
-
-    const dados = await resposta.json();
 
     if (!dados.sucesso) {
       mostrarFeedbackEspera("erro", dados.erro || "Não foi possível entrar na fila.");
@@ -309,7 +338,10 @@ async function enviarReservaEspera(evento) {
     btnConfirmarEspera.textContent = "Reserva registrada ✓";
   } catch (erro) {
     console.error("Erro ao registrar lista de espera:", erro);
-    mostrarFeedbackEspera("erro", "Falha de conexão ao registrar. Tente novamente em instantes.");
+    const msg = erro.message === "VERSAO_ANTIGA"
+      ? "O Apps Script ainda está na versão antiga. Atualize a implantação para 'Nova versão'."
+      : "Falha de conexão ao registrar. Tente novamente em instantes.";
+    mostrarFeedbackEspera("erro", msg);
     btnConfirmarEspera.disabled = false;
     btnConfirmarEspera.textContent = "Confirmar entrada na fila";
   }
