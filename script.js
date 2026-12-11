@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/a/macros/escola.pr.gov.br/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbx-jTTd6g1WgXRyK-BiVqXCHOa2Plo0sEYsV9lgi3qucM5AIUIcYChhB2JInkTj14m7lQ/exec";
 const WHATSAPP_NUMERO = "554133401607";
 const STORAGE_KEY = "biblioteca_lista_leitura_v1";
 const CAPAS_STORAGE_KEY = "biblioteca_capas_titulo_v1";
@@ -525,7 +525,7 @@ function salvarListaStorage() {
 
 async function carregarContagemFila() {
   try {
-    const resposta = await fetch(`${API_URL}?acao=fila`);
+    const resposta = await fetch(`${API_URL}?acao=fila`, { redirect: "follow" });
     if (!resposta.ok) return {};
 
     const dados = await resposta.json();
@@ -538,7 +538,7 @@ async function carregarContagemFila() {
 async function carregarCatalogo() {
   try {
     const [respostaCatalogo, mapaFila] = await Promise.all([
-      fetch(API_URL),
+      fetch(API_URL, { redirect: "follow" }),
       carregarContagemFila()
     ]);
 
